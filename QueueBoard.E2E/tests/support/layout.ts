@@ -43,6 +43,26 @@ export async function cellsWithoutVisibleLabel(table: Locator): Promise<string[]
   )
 }
 
+/** Presses Tab `presses` times and returns focus targets that are not native controls (e.g. a nameless scroller). */
+export async function nonControlTabStops(page: Page, presses: number): Promise<string[]> {
+  const odd = new Set<string>()
+  for (let i = 0; i < presses; i++) {
+    await page.keyboard.press('Tab')
+    const stop = await page.evaluate(() => {
+      const el = document.activeElement
+      if (!el || ['A', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'BODY'].includes(el.tagName)) return null
+      return `${el.tagName}.${el.className} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30)}"`
+    })
+    if (stop) odd.add(stop)
+  }
+  return [...odd]
+}
+
+/** true when rows are rendered as stacked cards (narrow layout), false for a real table layout. */
+export async function rowsAreCards(table: Locator): Promise<boolean> {
+  return table.locator('tbody tr').first().evaluate((row) => getComputedStyle(row).display === 'grid')
+}
+
 /** Every element on the page that currently scrolls sideways (hidden inner horizontal scroll). */
 export async function sidewaysScrollers(page: Page): Promise<string[]> {
   return page.evaluate(() => {

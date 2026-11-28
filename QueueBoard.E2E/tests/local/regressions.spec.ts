@@ -1,8 +1,14 @@
-// Regression tests for the findings of the first independent QA pass (QA-1 … QA-5) and the critic's CR-6,
+// Regression tests for the findings of the independent QA passes (QA-1 … QA-6) and the critic's CR-6,
 // plus hardening of the pending state now that unavailable buttons use aria-disabled instead of disabled.
 import type { Locator, Page, Request, Route } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-import { cellsOutsideViewport, cellsWithoutVisibleLabel, sidewaysScrollers } from '../support/layout'
+import {
+  cellsOutsideViewport,
+  cellsWithoutVisibleLabel,
+  nonControlTabStops,
+  rowsAreCards,
+  sidewaysScrollers,
+} from '../support/layout'
 import {
   deferred,
   expectEmptyTicketCard,
@@ -251,6 +257,66 @@ test('QA-4 at 390 px every journal and comparison cell is readable inside the vi
   expect(await sidewaysScrollers(page)).toEqual([])
   await page.screenshot({ path: testInfo.outputPath('QA-4-comparison-390.png'), fullPage: true })
 })
+
+test('QA-6 at 768x1024 every comparison and journal cell is inside the viewport, labelled, with no sideways scroll and no non-control Tab stop', async ({ page, api }, testInfo) => {
+  await api.issue('Currency')
+  await api.issue('Regular')
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await page.goto('/#/comparison')
+  const details = page.getByRole('table', { name: /Контроль розрахунку/ })
+  const assignments = page.getByRole('table', { name: /Призначення кожного клієнта/ })
+  await expect(assignments.locator('tbody tr')).toHaveCount(12)
+  for (const table of [details, assignments]) {
+    expect(await cellsOutsideViewport(page, table)).toEqual([])
+    expect(await cellsWithoutVisibleLabel(table)).toEqual([])
+  }
+  // The column that was clipped at tablet widths ("Макс. всі / R / FX") is fully readable.
+  await expect(details.getByRole('row', { name: /^A ·/ }).getByRole('cell').last()).toHaveText('11:00 / 11:00 / 11:00')
+  await expect(details.getByRole('row', { name: /^B ·/ }).getByRole('cell').last()).toHaveText('13:00 / 10:00 / 13:00')
+  const lastCell = details.getByRole('row', { name: /^B ·/ }).getByRole('cell').last()
+  await lastCell.scrollIntoViewIfNeeded()
+  await expect(lastCell).toBeInViewport({ ratio: 1 }) // fully visible once scrolled to vertically
+  expect(await sidewaysScrollers(page)).toEqual([])
+  await page.screenshot({ path: testInfo.outputPath('QA-6-comparison-details-768.png') })
+  await page.evaluate(() => window.scrollTo(0, 0))
+  expect(await nonControlTabStops(page, 10)).toEqual([])
+
+  await page.getByRole('link', { name: 'Табло черги' }).click()
+  await expectJournalMatches(page, await api.queue())
+  expect(await cellsOutsideViewport(page, journalTable(page))).toEqual([])
+  expect(await sidewaysScrollers(page)).toEqual([])
+  expect(await nonControlTabStops(page, 14)).toEqual([])
+})
+
+for (const vp of [
+  { width: 721, cards: true },
+  { width: 960, cards: true },
+  { width: 961, cards: false },
+]) {
+  test(`QA-6 boundary ${vp.width}px: ${vp.cards ? 'form first, tables as labelled cards' : 'desktop table layout'}; every cell readable, no sideways scroll`, async ({ page, api }) => {
+    await api.issue('Currency')
+    await page.setViewportSize({ width: vp.width, height: 1024 })
+    await openBoard(page)
+    const formTop = await page.getByRole('region', { name: 'Видача талона' }).evaluate((el) => el.getBoundingClientRect().top)
+    const windowsTop = await page.getByRole('region', { name: 'Вікна обслуговування' }).evaluate((el) => el.getBoundingClientRect().top)
+    expect(formTop < windowsTop, 'issue form placed before the window cards').toBe(vp.cards)
+    await expect(issueButton(page)).toBeInViewport({ ratio: 1 })
+    expect(await rowsAreCards(journalTable(page))).toBe(vp.cards)
+    expect(await cellsOutsideViewport(page, journalTable(page))).toEqual([])
+    expect(await sidewaysScrollers(page)).toEqual([])
+
+    await page.getByRole('link', { name: 'Порівняння стратегій · C' }).click()
+    const details = page.getByRole('table', { name: /Контроль розрахунку/ })
+    const assignments = page.getByRole('table', { name: /Призначення кожного клієнта/ })
+    await expect(assignments.locator('tbody tr')).toHaveCount(12)
+    for (const table of [details, assignments]) {
+      expect(await rowsAreCards(table)).toBe(vp.cards)
+      expect(await cellsOutsideViewport(page, table)).toEqual([])
+      if (vp.cards) expect(await cellsWithoutVisibleLabel(table)).toEqual([])
+    }
+    expect(await sidewaysScrollers(page)).toEqual([])
+  })
+}
 
 test('QA-5 the forecast caveat is inside the ticket card (desktop and 390 px)', async ({ page }, testInfo) => {
   await openBoard(page)
