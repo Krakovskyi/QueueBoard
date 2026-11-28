@@ -25,6 +25,11 @@ export interface QueueSnapshot {
   now: string
   windows: QueueWindow[]
   tickets: Ticket[]
+  /**
+   * Opaque id of the current demo session; changes on every successful reset.
+   * Optional so the UI keeps working with a server that does not send it.
+   */
+  demoSessionId?: string | null
 }
 
 export interface GroupTotals {
@@ -60,7 +65,10 @@ export interface ComparisonResult {
   strategies: StrategyResult[]
 }
 
-/** Client-side timeout for every request (spec UI-06: POST timeout 30 s). */
+/**
+ * Client-side timeout for every request. A ticket POST that does not complete
+ * within this time is reported as an unknown outcome and is never retried.
+ */
 export const REQUEST_TIMEOUT_MS = 30_000
 
 // ---------------------------------------------------------------------------
@@ -108,7 +116,8 @@ export function isQueueSnapshot(v: unknown): v is QueueSnapshot {
     Array.isArray(v.windows) &&
     v.windows.every(isQueueWindow) &&
     Array.isArray(v.tickets) &&
-    v.tickets.every(isTicket)
+    v.tickets.every(isTicket) &&
+    (v.demoSessionId === undefined || v.demoSessionId === null || isString(v.demoSessionId))
   )
 }
 

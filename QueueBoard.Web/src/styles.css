@@ -1,4 +1,4 @@
-/* QueueBoard — plain CSS. Design tokens from the specification. */
+/* QueueBoard — plain CSS. Colour and spacing tokens are defined once on :root. */
 :root {
   --bg: #f5f7f9;
   --text: #162c36;
@@ -80,7 +80,8 @@ input {
   outline-offset: 2px;
 }
 
-main:focus {
+main:focus,
+[tabindex='-1']:focus {
   outline: none;
 }
 
@@ -276,6 +277,17 @@ main:focus {
   gap: 12px;
 }
 
+/* Board: a flex column so narrow screens can move the issue form up. */
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.board-top > .live-region:not(:empty) {
+  margin-top: 16px;
+}
+
 .page-head {
   display: flex;
   flex-wrap: wrap;
@@ -378,7 +390,9 @@ h2 {
   text-align: center;
 }
 
-.btn:disabled {
+/* Unavailable buttons stay focusable (aria-disabled) so focus is not lost. */
+.btn:disabled,
+.btn[aria-disabled='true'] {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -388,7 +402,7 @@ h2 {
   color: #fff;
 }
 
-.btn-primary:hover:not(:disabled) {
+.btn-primary:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--primary-hover);
 }
 
@@ -398,7 +412,7 @@ h2 {
   color: var(--text);
 }
 
-.btn-secondary:hover:not(:disabled) {
+.btn-secondary:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--neutral-soft);
 }
 
@@ -810,16 +824,38 @@ h2 {
 
 .ticket-foot {
   margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   color: #d9ebe8;
   font-size: 15px;
 }
 
-.ticket-note {
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffe2cf;
+.ticket-disclaimer {
+  color: #b9d6d2;
   font-size: 14px;
+}
+
+.ticket-card-stale {
+  border-top: 6px solid #9fb3b6;
+}
+
+.ticket-card-stale .ticket-eyebrow {
+  color: #ffd2b5;
+  font-size: 17px;
+}
+
+.ticket-stale-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #eef6f5;
+}
+
+.ticket-stale-title {
+  font-size: 22px;
+  font-weight: 750;
+  color: #fff;
 }
 
 .ticket-card-unknown {
@@ -1126,6 +1162,89 @@ h2 {
 
   .metric-value {
     font-size: 26px;
+  }
+
+  /* The main action comes first on phones: issue form and ticket card before
+     the window cards. Window cards contain no controls, so focus order stays
+     the same as the visual order. */
+  .board-top {
+    order: 1;
+  }
+
+  .issue-grid {
+    order: 2;
+  }
+
+  .windows-section {
+    order: 3;
+  }
+
+  .journal {
+    order: 4;
+  }
+
+  /* Tables become one small card per row with labelled fields, so no column
+     is hidden in a sideways scroll. Explicit ARIA roles keep table semantics. */
+  .stack-table {
+    min-width: 0;
+  }
+
+  .stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .stack-table,
+  .stack-table tbody {
+    display: block;
+  }
+
+  .stack-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .stack-table tbody tr + tr {
+    margin-top: 10px;
+  }
+
+  .stack-table tbody th,
+  .stack-table tbody td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border-bottom: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .stack-table tbody th {
+    grid-column: 1 / -1;
+    font-size: 16px;
+    white-space: normal;
+  }
+
+  .stack-table tbody td.cell-wide,
+  .stack-table tbody td.table-empty {
+    grid-column: 1 / -1;
+  }
+
+  .stack-table td[data-label]::before {
+    content: attr(data-label);
+    /* Same label with empty alternative text: the column header already names it. */
+    content: attr(data-label) / '';
+    display: block;
+    margin-bottom: 2px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
   }
 }
 

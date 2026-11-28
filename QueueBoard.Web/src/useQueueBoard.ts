@@ -24,6 +24,13 @@ export type IssueState =
   | { kind: 'rejected'; code: string | null; message: string }
   | { kind: 'unknown'; reason: UnknownReason; refresh: FollowUpRefresh }
 
+/** A ticket confirmed by a 201 response, with the demo session it belongs to. */
+export interface PersonalTicket {
+  ticket: Ticket
+  /** demoSessionId of the snapshot returned together with the ticket (null if not sent). */
+  demoSessionId: string | null
+}
+
 export interface BoardNotice {
   tone: 'info' | 'success' | 'warning' | 'error'
   text: string
@@ -47,8 +54,8 @@ export interface QueueBoard {
   busy: BusyAction
   selectedService: ServiceType
   issueState: IssueState
-  /** Last ticket confirmed by a 201 response in this page session. */
-  personalTicket: Ticket | null
+  /** Last ticket confirmed by a 201 response while this page is open. */
+  personal: PersonalTicket | null
   /** After an unknown outcome the issue button becomes an explicit new action. */
   outcomeUncertain: boolean
   notice: BoardNotice | null
@@ -65,7 +72,7 @@ export function useQueueBoard(): QueueBoard {
   const [busy, setBusy] = useState<BusyAction>(null)
   const [selectedService, setSelectedService] = useState<ServiceType>('Currency')
   const [issueState, setIssueState] = useState<IssueState>({ kind: 'idle' })
-  const [personalTicket, setPersonalTicket] = useState<Ticket | null>(null)
+  const [personal, setPersonal] = useState<PersonalTicket | null>(null)
   const [outcomeUncertain, setOutcomeUncertain] = useState(false)
   const [notice, setNotice] = useState<BoardNotice | null>(null)
 
@@ -153,7 +160,7 @@ export function useQueueBoard(): QueueBoard {
         switch (result.kind) {
           case 'success':
             applySnapshot(seq, result.queue)
-            setPersonalTicket(result.ticket)
+            setPersonal({ ticket: result.ticket, demoSessionId: result.queue.demoSessionId ?? null })
             setOutcomeUncertain(false)
             setIssueState({ kind: 'success' })
             return
@@ -197,7 +204,9 @@ export function useQueueBoard(): QueueBoard {
 
       if (result.kind === 'success') {
         applySnapshot(seq, result.queue)
-        setPersonalTicket(null)
+        // The demo was reset: no personal ticket and no pending uncertainty remain.
+        setPersonal(null)
+        setOutcomeUncertain(false)
         setIssueState({ kind: 'idle' })
         setNotice({
           tone: 'success',
@@ -238,7 +247,7 @@ export function useQueueBoard(): QueueBoard {
     busy,
     selectedService,
     issueState,
-    personalTicket,
+    personal,
     outcomeUncertain,
     notice,
     selectService: setSelectedService,

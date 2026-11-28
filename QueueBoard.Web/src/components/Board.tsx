@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react'
+import { useEffect, useRef, type FormEvent } from 'react'
 import type { QueueSnapshot, QueueWindow, ServiceType, Ticket, UnknownReason } from '../api'
 import { formatMinutes, formatWindow } from '../format'
 import {
@@ -9,7 +9,36 @@ import {
   serviceShortLabel,
   ticketStatusLabel,
 } from '../labels'
-import type { BoardNotice, IssueState, QueueBoard } from '../useQueueBoard'
+import type { BoardNotice, IssueState, PersonalTicket, QueueBoard } from '../useQueueBoard'
+import { ActionButton } from './ActionButton'
+
+/**
+ * current: the personal ticket belongs to the demo session shown now;
+ * reset: the shared demo was reset since the ticket was issued (session id changed);
+ * missing: the ticket is not in the current server journal.
+ */
+type PersonalStatus = 'current' | 'reset' | 'missing'
+
+function personalStatus(personal: PersonalTicket | null, snapshot: QueueSnapshot | null): PersonalStatus {
+  if (personal === null || snapshot === null) return 'current'
+  const currentSession = snapshot.demoSessionId ?? null
+  if (
+    personal.demoSessionId !== null &&
+    currentSession !== null &&
+    personal.demoSessionId !== currentSession
+  ) {
+    return 'reset'
+  }
+  const t = personal.ticket
+  const inJournal = snapshot.tickets.some(
+    (x) =>
+      x.number === t.number &&
+      x.windowId === t.windowId &&
+      x.serviceType === t.serviceType &&
+      x.estimatedStartAt === t.estimatedStartAt,
+  )
+  return inJournal ? 'current' : 'missing'
+}
 
 interface BoardProps {
   board: QueueBoard
@@ -19,55 +48,75 @@ export function Board({ board }: BoardProps) {
   const { snapshot, loading, loadError, busy, notice } = board
   const hasSnapshot = snapshot !== null
   const stale = hasSnapshot && loadError !== null
-  const mutationsDisabled = !hasSnapshot || busy !== null
+  const mutationsInactive = !hasSnapshot || busy !== null
+  const readInactive = loading || busy !== null
+  const status = personalStatus(board.personal, snapshot)
+
+  // A retry button disappears once the reload succeeds; keep keyboard focus
+  // usable by moving it to "Оновити" instead of letting it fall to the body.
+  const refreshButtonRef = useRef<HTMLButtonElement>(null)
+  const focusRefreshAfterLoad = useRef(false)
+  const retry = () => {
+    focusRefreshAfterLoad.current = true
+    board.refresh('manual')
+  }
+  useEffect(() => {
+    if (!focusRefreshAfterLoad.current || loading) return
+    focusRefreshAfterLoad.current = false
+    const active = document.activeElement
+    if (active === null || active === document.body) refreshButtonRef.current?.focus()
+  }, [loading])
 
   return (
-    <>
-      <div className="page-head">
-        <div className="page-head-text">
-          <p className="eyebrow">Відділення / демо</p>
-          <h1>Стан черги</h1>
-          <p className="lead">Оберіть послугу, щоб отримати талон і прогноз початку обслуговування.</p>
-        </div>
-        <div className="page-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => board.refresh('manual')}
-            disabled={loading || busy !== null}
-          >
-            Оновити
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={board.reset}
-            disabled={mutationsDisabled}
-          >
-            Скинути демо
-          </button>
-        </div>
-      </div>
-
-      {/* Persistent polite live region: reset / refresh results are announced. */}
-      <div className="live-region" role="status" aria-live="polite">
-        {notice && <NoticeBox notice={notice} />}
-        {stale && (
-          <div className="alert alert-warning">
-            <p>
-              <strong>Не вдалося оновити стан черги</strong> ({loadError}). Показано останній
-              підтверджений стан.
-            </p>
-            <button
-              type="button"
-              className="btn btn-secondary btn-small"
-              onClick={() => board.refresh('manual')}
-              disabled={loading || busy !== null}
-            >
-              Спробувати ще раз
-            </button>
+    <div className="board">
+      <div className="board-top">
+        <div className="page-head">
+          <div className="page-head-text">
+            <p className="eyebrow">Відділення / демо</p>
+            <h1>Стан черги</h1>
+            <p className="lead">Оберіть послугу, щоб отримати талон і прогноз початку обслуговування.</p>
           </div>
-        )}
+          <div className="page-actions">
+            <ActionButton
+              ref={refreshButtonRef}
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => board.refresh('manual')}
+              inactive={readInactive}
+            >
+              Оновити
+            </ActionButton>
+            <ActionButton
+              type="button"
+              className="btn btn-secondary"
+              onClick={board.reset}
+              inactive={mutationsInactive}
+            >
+              Скинути демо
+            </ActionButton>
+          </div>
+        </div>
+
+        {/* Persistent polite live region: reset / refresh results are announced. */}
+        <div className="live-region" role="status" aria-live="polite">
+          {notice && <NoticeBox notice={notice} />}
+          {stale && (
+            <div className="alert alert-warning">
+              <p>
+                <strong>Не вдалося оновити стан черги</strong> ({loadError}). Показано останній
+                підтверджений стан.
+              </p>
+              <ActionButton
+                type="button"
+                className="btn btn-secondary btn-small"
+                onClick={retry}
+                inactive={readInactive}
+              >
+                Спробувати ще раз
+              </ActionButton>
+            </div>
+          )}
+        </div>
       </div>
 
       <section className="windows-section" aria-labelledby="windows-title">
@@ -89,7 +138,7 @@ export function Board({ board }: BoardProps) {
           </ul>
         ) : (
           <div role="status" aria-live="polite">
-            {loading || loadError === null ? (
+            {loadError === null ? (
               <div className="load-panel">
                 <p>Завантажуємо стан черги…</p>
               </div>
@@ -98,15 +147,16 @@ export function Board({ board }: BoardProps) {
                 <p>
                   <strong>Не вдалося завантажити стан черги</strong> ({loadError}). Видача талонів
                   буде доступна після успішного завантаження.
+                  {loading && ' Повторюємо спробу…'}
                 </p>
-                <button
+                <ActionButton
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => board.refresh('manual')}
-                  disabled={loading}
+                  onClick={retry}
+                  inactive={loading}
                 >
                   Спробувати ще раз
-                </button>
+                </ActionButton>
               </div>
             )}
           </div>
@@ -118,21 +168,18 @@ export function Board({ board }: BoardProps) {
           selected={board.selectedService}
           onSelect={board.selectService}
           onIssue={board.issue}
-          disabled={mutationsDisabled}
+          inactive={mutationsInactive}
           issueState={board.issueState}
           outcomeUncertain={board.outcomeUncertain}
           waitingForSnapshot={!hasSnapshot}
-          personalTicket={board.personalTicket}
+          personal={board.personal}
+          personalStatus={status}
         />
-        <TicketCard
-          issueState={board.issueState}
-          personalTicket={board.personalTicket}
-          snapshot={snapshot}
-        />
+        <TicketCard issueState={board.issueState} personal={board.personal} status={status} />
       </div>
 
       <Journal snapshot={snapshot} />
-    </>
+    </div>
   )
 }
 
@@ -160,7 +207,7 @@ function WindowCard({ window: w, eligible }: { window: QueueWindow; eligible: bo
       </div>
       <p className="window-current">
         Поточна операція:{' '}
-        <span className="nowrap">{formatMinutes(w.currentOperationRemainingMinutes)}</span>
+        <span className="nowrap">ще {formatMinutes(w.currentOperationRemainingMinutes)}</span>
       </p>
       <p className="window-wait">
         <span className="window-wait-value">{formatMinutes(w.nextAvailableWaitMinutes)}</span>{' '}
@@ -189,18 +236,20 @@ interface IssueFormProps {
   selected: ServiceType
   onSelect: (service: ServiceType) => void
   onIssue: (service: ServiceType) => void
-  disabled: boolean
+  inactive: boolean
   issueState: IssueState
   outcomeUncertain: boolean
   waitingForSnapshot: boolean
-  personalTicket: Ticket | null
+  personal: PersonalTicket | null
+  personalStatus: PersonalStatus
 }
 
 function IssueForm(props: IssueFormProps) {
-  const { selected, onSelect, onIssue, disabled, issueState, outcomeUncertain } = props
+  const { selected, onSelect, onIssue, inactive, issueState, outcomeUncertain } = props
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (inactive) return
     onIssue(selected)
   }
 
@@ -230,9 +279,9 @@ function IssueForm(props: IssueFormProps) {
             </label>
           ))}
         </fieldset>
-        <button type="submit" className="btn btn-primary btn-block" disabled={disabled}>
+        <ActionButton type="submit" className="btn btn-primary btn-block" inactive={inactive}>
           {outcomeUncertain ? 'Видати новий талон' : 'Видати талон'}
-        </button>
+        </ActionButton>
         <p className="form-note">
           Вікно призначається автоматично · стратегія: найраніше придатне вікно.
         </p>
@@ -240,7 +289,8 @@ function IssueForm(props: IssueFormProps) {
         <div className="form-status-region" role="status" aria-live="polite">
           <IssueStatus
             issueState={issueState}
-            personalTicket={props.personalTicket}
+            personal={props.personal}
+            personalStatus={props.personalStatus}
             waitingForSnapshot={props.waitingForSnapshot}
             outcomeUncertain={outcomeUncertain}
           />
@@ -252,27 +302,31 @@ function IssueForm(props: IssueFormProps) {
 
 function IssueStatus({
   issueState,
-  personalTicket,
+  personal,
+  personalStatus,
   waitingForSnapshot,
   outcomeUncertain,
 }: {
   issueState: IssueState
-  personalTicket: Ticket | null
+  personal: PersonalTicket | null
+  personalStatus: PersonalStatus
   waitingForSnapshot: boolean
   outcomeUncertain: boolean
 }) {
   switch (issueState.kind) {
     case 'pending':
       return <p className="form-status status-info">Видаємо талон… Зачекайте на відповідь сервера.</p>
-    case 'success':
+    case 'success': {
+      // Once the demo was reset (or the ticket left the journal) the card explains it.
+      if (personal === null || personalStatus !== 'current') return null
+      const t = personal.ticket
       return (
         <p className="form-status status-success">
-          {personalTicket
-            ? `Готово: ${personalTicket.number}, вікно ${formatWindow(personalTicket.windowId)}, ` +
-              `очікування ${formatMinutes(personalTicket.estimatedWaitMinutes)}.`
-            : 'Готово.'}
+          Готово: {t.number}, вікно {formatWindow(t.windowId)}, очікування{' '}
+          {formatMinutes(t.estimatedWaitMinutes)}.
         </p>
       )
+    }
     case 'rejected':
       return (
         <div className="form-status status-error">
@@ -313,13 +367,16 @@ const UNKNOWN_REASON_TEXT: Record<UnknownReason, string> = {
   'server-error': 'Сервер повернув помилку.',
 }
 
+const ticketSummary = (t: Ticket): string =>
+  `${t.number} (${serviceLabel(t.serviceType).toLowerCase()}, вікно ${formatWindow(t.windowId)})`
+
 interface TicketCardProps {
   issueState: IssueState
-  personalTicket: Ticket | null
-  snapshot: QueueSnapshot | null
+  personal: PersonalTicket | null
+  status: PersonalStatus
 }
 
-function TicketCard({ issueState, personalTicket, snapshot }: TicketCardProps) {
+function TicketCard({ issueState, personal, status }: TicketCardProps) {
   if (issueState.kind === 'unknown') {
     return (
       <section className="ticket-card ticket-card-unknown" aria-labelledby="ticket-title">
@@ -340,17 +397,19 @@ function TicketCard({ issueState, personalTicket, snapshot }: TicketCardProps) {
           </p>
           <p>Щоб отримати талон, натисніть «Видати новий талон» — це буде новий окремий запит.</p>
         </div>
-        {personalTicket && (
+        {personal && (
           <p className="ticket-foot">
-            Останній підтверджений талон: {personalTicket.number} · вікно{' '}
-            {formatWindow(personalTicket.windowId)}
+            Останній підтверджений талон: {personal.ticket.number} · вікно{' '}
+            {formatWindow(personal.ticket.windowId)}
+            {status === 'reset' && ' — виданий до скидання демо, у поточному журналі його немає'}
+            {status === 'missing' && ' — у поточному журналі його немає'}
           </p>
         )}
       </section>
     )
   }
 
-  if (!personalTicket) {
+  if (!personal) {
     return (
       <section className="ticket-card" aria-labelledby="ticket-title">
         <h2 id="ticket-title" className="ticket-eyebrow">
@@ -365,16 +424,43 @@ function TicketCard({ issueState, personalTicket, snapshot }: TicketCardProps) {
     )
   }
 
-  const t = personalTicket
-  const inJournal =
-    snapshot === null ||
-    snapshot.tickets.some(
-      (x) =>
-        x.number === t.number &&
-        x.windowId === t.windowId &&
-        x.serviceType === t.serviceType &&
-        x.estimatedStartAt === t.estimatedStartAt,
+  const t = personal.ticket
+
+  if (status === 'reset') {
+    return (
+      <section className="ticket-card ticket-card-stale" aria-labelledby="ticket-title">
+        <h2 id="ticket-title" className="ticket-eyebrow">
+          Демо скинуто
+        </h2>
+        <div className="ticket-stale-body">
+          <p className="ticket-stale-title">Ваш талон більше не в черзі</p>
+          <p>
+            Талон {ticketSummary(t)} було видано до того, як спільне демо скинули. У поточному
+            журналі його немає; талон із таким самим номером там, якщо є, — це вже інший талон.
+          </p>
+          <p>Щоб стати в чергу, видайте новий талон.</p>
+        </div>
+      </section>
     )
+  }
+
+  if (status === 'missing') {
+    return (
+      <section className="ticket-card ticket-card-stale" aria-labelledby="ticket-title">
+        <h2 id="ticket-title" className="ticket-eyebrow">
+          Талона немає в журналі
+        </h2>
+        <div className="ticket-stale-body">
+          <p className="ticket-stale-title">Талон не знайдено в поточній черзі</p>
+          <p>
+            Талона {ticketSummary(t)} немає в поточному журналі сервера — спільне демо могли
+            скинути.
+          </p>
+          <p>Щоб стати в чергу, видайте новий талон.</p>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section className="ticket-card" aria-labelledby="ticket-title">
@@ -393,14 +479,10 @@ function TicketCard({ issueState, personalTicket, snapshot }: TicketCardProps) {
           <dt>Орієнтовне очікування</dt> <dd>{formatMinutes(t.estimatedWaitMinutes)}</dd>
         </div>
       </dl>
-      <p className="ticket-foot">
-        Орієнтовний початок: {t.estimatedStartAt} · очікуйте виклику.
-      </p>
-      {!inJournal && (
-        <p className="ticket-note">
-          Цього талона немає в поточному журналі сервера — спільне демо могли скинути.
-        </p>
-      )}
+      <div className="ticket-foot">
+        <p>Орієнтовний початок: {t.estimatedStartAt} · очікуйте виклику.</p>
+        <p className="ticket-disclaimer">Прогноз до початку операції, не гарантія.</p>
+      </div>
     </section>
   )
 }
@@ -415,40 +497,42 @@ function Journal({ snapshot }: { snapshot: QueueSnapshot | null }) {
       {snapshot === null ? (
         <p className="empty-text">Журнал з’явиться після завантаження стану черги.</p>
       ) : (
-        <div
-          className="table-scroll"
-          role="region"
-          aria-label="Журнал талонів (таблиця прокручується)"
-          tabIndex={0}
-        >
-          <table className="data-table">
+        <div className="table-scroll">
+          {/* Explicit roles keep table semantics when narrow screens restyle rows as cards. */}
+          <table className="data-table stack-table" role="table">
             <caption className="sr-only">Журнал талонів у порядку видачі</caption>
-            <thead>
-              <tr>
-                <th scope="col">Талон</th>
-                <th scope="col">Послуга</th>
-                <th scope="col">Вікно</th>
-                <th scope="col">Прогноз / початок</th>
-                <th scope="col">Статус</th>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">Талон</th>
+                <th scope="col" role="columnheader">Послуга</th>
+                <th scope="col" role="columnheader">Вікно</th>
+                <th scope="col" role="columnheader">Прогноз / початок</th>
+                <th scope="col" role="columnheader">Статус</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {snapshot.tickets.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="table-empty">
+                <tr role="row">
+                  <td role="cell" colSpan={5} className="table-empty">
                     Виданих талонів поки немає.
                   </td>
                 </tr>
               ) : (
                 snapshot.tickets.map((t) => (
-                  <tr key={t.number}>
-                    <th scope="row">{journalTicketLabel(t.number)}</th>
-                    <td>{serviceShortLabel(t.serviceType)}</td>
-                    <td>{formatWindow(t.windowId)}</td>
-                    <td>
+                  <tr key={t.number} role="row">
+                    <th scope="row" role="rowheader">
+                      {journalTicketLabel(t.number)}
+                    </th>
+                    <td role="cell" data-label="Послуга">
+                      {serviceShortLabel(t.serviceType)}
+                    </td>
+                    <td role="cell" data-label="Вікно">
+                      {formatWindow(t.windowId)}
+                    </td>
+                    <td role="cell" data-label="Прогноз / початок">
                       {formatMinutes(t.estimatedWaitMinutes)} · {t.estimatedStartAt}
                     </td>
-                    <td>
+                    <td role="cell" data-label="Статус">
                       <span className="status-pill">{ticketStatusLabel(t.status)}</span>
                     </td>
                   </tr>

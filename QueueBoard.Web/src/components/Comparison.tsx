@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchComparison, type ComparisonResult, type GroupTotals, type StrategyResult } from '../api'
 import { describeDuration, formatMinutesClock, formatNullableMinutes, formatNullableSeconds, formatWindow } from '../format'
 import { serviceLetter, serviceShortLabel } from '../labels'
+import { ActionButton } from './ActionButton'
 
 // Static description of each policy (not results). Results come from the API.
 const STRATEGY_INFO: Record<string, { name: string; short: string; rules: string }> = {
@@ -22,33 +23,49 @@ const strategyInfo = (id: string) =>
 
 type LoadState =
   | { kind: 'loading' }
-  | { kind: 'error'; reason: string }
+  | { kind: 'error'; reason: string; retrying: boolean }
   | { kind: 'ready'; data: ComparisonResult }
 
 export function Comparison() {
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const retried = useRef(false)
 
   // A fresh, independent calculation on every open of the tab (and on F5).
   // Read-only: the live queue is never touched from this page.
   useEffect(() => {
     const controller = new AbortController()
-    setState({ kind: 'loading' })
+    // While retrying, keep the error panel (and its focused button) on screen.
+    setState((prev) => (prev.kind === 'error' ? { ...prev, retrying: true } : { kind: 'loading' }))
     void fetchComparison(controller.signal).then((result) => {
       if (controller.signal.aborted) return
       setState(
-        result.ok ? { kind: 'ready', data: result.data } : { kind: 'error', reason: result.reason },
+        result.ok
+          ? { kind: 'ready', data: result.data }
+          : { kind: 'error', reason: result.reason, retrying: false },
       )
     })
     return () => controller.abort()
   }, [attempt])
+
+  // After a successful retry the retry button disappears; move focus to the
+  // page heading instead of letting it fall to the body.
+  useEffect(() => {
+    if (state.kind !== 'ready' || !retried.current) return
+    retried.current = false
+    const active = document.activeElement
+    if (active === null || active === document.body) headingRef.current?.focus()
+  }, [state])
 
   return (
     <>
       <div className="page-head">
         <div className="page-head-text">
           <p className="eyebrow">Розширення C / демо</p>
-          <h1>Порівняння стратегій</h1>
+          <h1 ref={headingRef} tabIndex={-1}>
+            Порівняння стратегій
+          </h1>
           <p className="lead">
             Один сценарій
             {state.kind === 'ready' ? `: ${state.data.order.length} клієнтів` : ''}, однаковий
@@ -69,15 +86,19 @@ export function Comparison() {
           <div className="load-panel load-panel-error">
             <p>
               <strong>Не вдалося отримати розрахунок</strong> ({state.reason}). Жива черга не
-              змінювалась.
+              змінювалась.{state.retrying && ' Повторюємо розрахунок…'}
             </p>
-            <button
+            <ActionButton
               type="button"
               className="btn btn-primary"
-              onClick={() => setAttempt((n) => n + 1)}
+              inactive={state.retrying}
+              onClick={() => {
+                retried.current = true
+                setAttempt((n) => n + 1)
+              }}
             >
               Повторити розрахунок
-            </button>
+            </ActionButton>
           </div>
         )}
       </div>
@@ -127,12 +148,12 @@ function trend(d: number | null): string {
 function conclusion(dAll: number | null, dFx: number | null): { text: string; tradeOff: boolean } {
   if (dAll !== null && dFx !== null && dAll < 0 && dFx > 0) {
     return {
-      text: 'Висновок: загальне середнє зменшилось, але валютні клієнти очікують довше.',
+      text: 'Висновок: стратегія B зменшує загальне середнє, але валютні клієнти очікують довше, ніж за стратегії A.',
       tradeOff: true,
     }
   }
   return {
-    text: `Висновок: у стратегії B порівняно з A загальне середнє ${trend(dAll)}, середнє для валютних клієнтів ${trend(dFx)}.`,
+    text: `Висновок: порівняно зі стратегією A, у стратегії B загальне середнє ${trend(dAll)}, а середнє для валютних клієнтів ${trend(dFx)}.`,
     tradeOff: false,
   }
 }
@@ -176,7 +197,7 @@ function ComparisonView({ data }: { data: ComparisonResult }) {
       title: 'Максимальне очікування · FX',
       a: aFxMax,
       b: bFxMax,
-      delta: signedDelta(dFxMax, 'максимального FX', 'Максимум FX однаковий'),
+      delta: signedDelta(dFxMax, 'до максимального очікування FX', 'Максимальне очікування FX однакове'),
     },
   ]
 
@@ -288,36 +309,38 @@ function DetailsTable({ strategies }: { strategies: StrategyResult[] }) {
         <h2 id="details-title">Контроль розрахунку</h2>
         <p className="panel-meta">Суми у хвилинах · середні та максимуми у хв:сек · оцінки моделі</p>
       </div>
-      <div
-        className="table-scroll"
-        role="region"
-        aria-label="Контроль розрахунку (таблиця прокручується)"
-        tabIndex={0}
-      >
-        <table className="data-table">
+      <div className="table-scroll">
+        {/* Explicit roles keep table semantics when narrow screens restyle rows as cards. */}
+        <table className="data-table stack-table" role="table">
           <caption className="sr-only">
             Контроль розрахунку: сума очікувань у хвилинах, кількість клієнтів і середнє для всіх,
             звичайних (R) і валютних (FX) клієнтів, а також максимальне очікування
           </caption>
-          <thead>
-            <tr>
-              <th scope="col">Стратегія</th>
-              <th scope="col">Всі · сума / n / сер.</th>
-              <th scope="col">R · сума / n / сер.</th>
-              <th scope="col">FX · сума / n / сер.</th>
-              <th scope="col">Макс. всі / R / FX</th>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Стратегія</th>
+              <th scope="col" role="columnheader">Всі · сума / n / сер.</th>
+              <th scope="col" role="columnheader">R · сума / n / сер.</th>
+              <th scope="col" role="columnheader">FX · сума / n / сер.</th>
+              <th scope="col" role="columnheader">Макс. всі / R / FX</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {strategies.map((s) => (
-              <tr key={s.id}>
-                <th scope="row">
+              <tr key={s.id} role="row">
+                <th scope="row" role="rowheader">
                   {s.id} · {strategyInfo(s.id).short}
                 </th>
-                <td>{groupCell(s.totals.all)}</td>
-                <td>{groupCell(s.totals.regular)}</td>
-                <td>{groupCell(s.totals.currency)}</td>
-                <td>
+                <td role="cell" data-label="Всі · сума / n / сер.">
+                  {groupCell(s.totals.all)}
+                </td>
+                <td role="cell" data-label="R · сума / n / сер.">
+                  {groupCell(s.totals.regular)}
+                </td>
+                <td role="cell" data-label="FX · сума / n / сер.">
+                  {groupCell(s.totals.currency)}
+                </td>
+                <td role="cell" data-label="Макс. всі / R / FX">
                   {formatNullableMinutes(s.totals.all.maxMinutes)} /{' '}
                   {formatNullableMinutes(s.totals.regular.maxMinutes)} /{' '}
                   {formatNullableMinutes(s.totals.currency.maxMinutes)}
@@ -340,37 +363,45 @@ function AssignmentsTable({ a, b }: { a: StrategyResult; b: StrategyResult }) {
           {a.assignments.length} клієнтів · вікно та очікування до початку (хв:сек)
         </p>
       </div>
-      <div
-        className="table-scroll"
-        role="region"
-        aria-label="Призначення клієнтів (таблиця прокручується)"
-        tabIndex={0}
-      >
-        <table className="data-table">
+      <div className="table-scroll">
+        {/* Explicit roles keep table semantics when narrow screens restyle rows as cards. */}
+        <table className="data-table stack-table" role="table">
           <caption className="sr-only">
             Призначення кожного клієнта: вікно та очікування за стратегіями A і B
           </caption>
-          <thead>
-            <tr>
-              <th scope="col">Клієнт</th>
-              <th scope="col">Послуга</th>
-              <th scope="col">A · вікно</th>
-              <th scope="col">A · очікування</th>
-              <th scope="col">B · вікно</th>
-              <th scope="col">B · очікування</th>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Клієнт</th>
+              <th scope="col" role="columnheader">Послуга</th>
+              <th scope="col" role="columnheader">A · вікно</th>
+              <th scope="col" role="columnheader">A · очікування</th>
+              <th scope="col" role="columnheader">B · вікно</th>
+              <th scope="col" role="columnheader">B · очікування</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {a.assignments.map((x, i) => {
               const y = b.assignments.find((z) => z.client === x.client) ?? b.assignments[i]
               return (
-                <tr key={x.client}>
-                  <th scope="row">{x.client}</th>
-                  <td>{serviceShortLabel(x.serviceType)}</td>
-                  <td>{formatWindow(x.windowId)}</td>
-                  <td>{formatMinutesClock(x.waitMinutes)}</td>
-                  <td>{y ? formatWindow(y.windowId) : '—'}</td>
-                  <td>{y ? formatMinutesClock(y.waitMinutes) : '—'}</td>
+                <tr key={x.client} role="row">
+                  <th scope="row" role="rowheader">
+                    {x.client}
+                  </th>
+                  <td role="cell" data-label="Послуга" className="cell-wide">
+                    {serviceShortLabel(x.serviceType)}
+                  </td>
+                  <td role="cell" data-label="A · вікно">
+                    {formatWindow(x.windowId)}
+                  </td>
+                  <td role="cell" data-label="A · очікування">
+                    {formatMinutesClock(x.waitMinutes)}
+                  </td>
+                  <td role="cell" data-label="B · вікно">
+                    {y ? formatWindow(y.windowId) : '—'}
+                  </td>
+                  <td role="cell" data-label="B · очікування">
+                    {y ? formatMinutesClock(y.waitMinutes) : '—'}
+                  </td>
                 </tr>
               )
             })}
