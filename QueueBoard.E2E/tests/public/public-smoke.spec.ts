@@ -26,8 +26,10 @@ function expectCoherent(own: IssueResponse, pre: QueueSnapshot | null): void {
   const other = queue.windows.find((w) => w.id === (ticket.windowId === '01' ? '04' : '01'))!
   if (ticket.windowId === '01') expect(ticket.estimatedWaitMinutes).toBeLessThanOrEqual(other.nextAvailableWaitMinutes)
   else expect(ticket.estimatedWaitMinutes).toBeLessThan(other.nextAvailableWaitMinutes)
-  // Relative check only when the response proves nothing interleaved since the pre-snapshot.
-  if (pre && queue.tickets.length === pre.tickets.length + 1) {
+  // Relative check only when the response proves nothing interleaved since the pre-snapshot
+  // (same demo session, exactly one more ticket).
+  const sameSession = pre !== null && (pre.demoSessionId === undefined || pre.demoSessionId === queue.demoSessionId)
+  if (pre && sameSession && queue.tickets.length === pre.tickets.length + 1) {
     for (const w of queue.windows) {
       const before = pre.windows.find((x) => x.id === w.id)!
       expect(w.nextAvailableWaitMinutes).toBe(before.nextAvailableWaitMinutes + (w.id === ticket.windowId ? 5 : 0))
@@ -105,11 +107,17 @@ test('T13.6 public smoke: standby -> /healthz -> app, two FX coherent, compariso
   const first = await issueFx(page)
   expectCoherent(first, pre)
   if (emptyAtStart && first.ticket.number === 'B-001' && first.queue.tickets.length === 1) {
+    // A new B-001 in a one-ticket snapshot means the queue was at its initial state when this ticket was allocated.
     expect(first.ticket).toMatchObject({ windowId: '01', estimatedWaitMinutes: 2, estimatedStartAt: '09:02' })
   }
   const second = await issueFx(page)
   expectCoherent(second, first.queue)
-  if (first.ticket.number === 'B-001' && second.ticket.number === 'B-002' && second.queue.tickets.length === 2) {
+  if (
+    first.ticket.number === 'B-001' &&
+    second.ticket.number === 'B-002' &&
+    second.queue.tickets.length === 2 &&
+    second.queue.demoSessionId === first.queue.demoSessionId
+  ) {
     expect(second.ticket).toMatchObject({ windowId: '04', estimatedWaitMinutes: 6, estimatedStartAt: '09:06' })
     expect(second.queue.windows.filter((w) => w.id === '01' || w.id === '04').map((w) => w.nextAvailableWaitMinutes)).toEqual([7, 11])
   }

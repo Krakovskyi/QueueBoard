@@ -174,13 +174,17 @@ test('T07 after two FX, reset returns initial values, empty journal and card; ne
   await issueViaUi(page, 'Currency')
   await issueViaUi(page, 'Currency')
   await expect(journalTable(page).locator('tbody tr')).toHaveCount(2)
+  const sessionBefore = (await api.queue()).demoSessionId
 
   const resetResponse = page.waitForResponse((r) => isResetPost(r.request()))
   await resetButton(page).click()
   const reset = await resetResponse
   expect(reset.status()).toBe(200)
   const initial = (await reset.json()) as QueueSnapshot
-  expect(initial).toEqual({ now: '09:00', windows: INITIAL_WINDOWS, tickets: [] })
+  const { demoSessionId, ...rest } = initial
+  expect(rest).toEqual({ now: '09:00', windows: INITIAL_WINDOWS, tickets: [] })
+  expect(typeof demoSessionId).toBe('string')
+  expect(demoSessionId, 'reset starts a new demo session').not.toBe(sessionBefore)
   expect(await api.queue()).toEqual(initial)
   await expectWindowsMatch(page, initial)
   await expectJournalMatches(page, initial)

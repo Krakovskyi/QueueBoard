@@ -22,6 +22,8 @@ export interface Ticket {
 
 export interface QueueSnapshot {
   now: string
+  /** Opaque id of the current demo session: new on process start and on every reset. */
+  demoSessionId?: string
   windows: QueueWindow[]
   tickets: Ticket[]
 }
@@ -97,7 +99,9 @@ export const regularRadio = (page: Page) => page.getByRole('radio', { name: /З�
 export const currencyRadio = (page: Page) => page.getByRole('radio', { name: /Валютна операція/ })
 export const journalTable = (page: Page) => page.getByRole('table', { name: /Журнал талонів/ })
 export const ticketCard = (page: Page) =>
-  page.getByRole('region', { name: /^(Поточний талон|Талон видано|Результат видачі невідомий)$/ })
+  page.getByRole('region', {
+    name: /^(Поточний талон|Талон видано|Результат видачі невідомий|Демо скинуто|Талона немає в журналі)$/,
+  })
 
 /** Opens the board and waits until a server snapshot is rendered (issue button enabled). */
 export async function openBoard(page: Page, path = '/'): Promise<QueueSnapshot> {
@@ -120,7 +124,7 @@ export async function expectWindowsMatch(page: Page, snapshot: QueueSnapshot): P
   for (const w of snapshot.windows) {
     const card = windowCard(page, w.id)
     await expect(card).toContainText(capability(w.serviceTypes))
-    await expect(card).toContainText(`Поточна операція: ${w.currentOperationRemainingMinutes} хв`)
+    await expect(card).toContainText(`Поточна операція: ще ${w.currentOperationRemainingMinutes} хв`)
     await expect(card).toContainText(`${w.nextAvailableWaitMinutes} хв Очікування нового клієнта`)
     await expect(card).toContainText(`У черзі: ${w.waitingTicketCount}`)
   }
@@ -165,6 +169,8 @@ export async function expectTicketCard(page: Page, ticket: Ticket): Promise<void
   await expect(card).toContainText(`Призначене вікно № ${ticket.windowId}`)
   await expect(card).toContainText(`Орієнтовне очікування ${ticket.estimatedWaitMinutes} хв`)
   await expect(card).toContainText(`Орієнтовний початок: ${ticket.estimatedStartAt}`)
+  // BR-09 / QA-5: the caveat sits inside the ticket card, next to the ETA.
+  await expect(card).toContainText('Прогноз до початку операції, не гарантія.')
 }
 
 export async function expectEmptyTicketCard(page: Page): Promise<void> {

@@ -110,7 +110,13 @@ test('T08/T13.2 comparison shows server-computed values, is read-only, survives 
   await expect(metric('Середнє очікування · 4 FX')).toContainText('B · Найраніше придатне9:30')
   await expect(metric('Максимальне очікування · FX')).toContainText('A · Резерв FX11:00')
   await expect(metric('Максимальне очікування · FX')).toContainText('B · Найраніше придатне13:00')
-  await expect(page.getByText('Висновок: загальне середнє зменшилось, але валютні клієнти очікують довше.')).toBeVisible()
+  await expect(metric('Середнє очікування · всі 12')).toContainText('На 10 сек менше загалом')
+  await expect(metric('Середнє очікування · 4 FX')).toContainText('+3 хв для валютних клієнтів')
+  await expect(metric('Максимальне очікування · FX')).toContainText('+2 хв до максимального очікування FX')
+  await expect(
+    page.getByText('Висновок: стратегія B зменшує загальне середнє, але валютні клієнти очікують довше, ніж за стратегії A.'),
+  ).toBeVisible()
+  await expect(page.getByText('Це приклад для одного фіксованого порядку клієнтів, а не загальний висновок про те, яка стратегія краща.')).toBeVisible()
 
   // Details: sum / n / mean for all, R, FX and max all / R / FX.
   const details = page.getByRole('table', { name: /Контроль розрахунку/ })

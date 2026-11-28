@@ -5,6 +5,7 @@
 //   4. a 200-row journal on a 390 px screen.
 import type { Page, Request } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
+import { cellsOutsideViewport } from '../support/layout'
 import {
   deferred,
   expectEmptyTicketCard,
@@ -43,11 +44,15 @@ test('T13.5-X1 reset by another visitor while my POST is pending: my card is hon
   await api.reset() // someone else resets the shared demo
   release.resolve()
 
-  const card = page.getByRole('region', { name: 'Талон видано' })
-  await expect(card).toContainText('B-001')
+  // The 201 arrives after the reset; its snapshot still belongs to the old demo session.
+  await expect(page.getByRole('region', { name: 'Талон видано' })).toContainText('B-001')
   await refreshButton(page).click()
   await expect(journalTable(page).locator('tbody tr')).toHaveText(['Виданих талонів поки немає.'])
-  await expect(card).toContainText('Цього талона немає в поточному журналі сервера — спільне демо могли скинути.')
+  const stale = page.getByRole('region', { name: 'Демо скинуто' })
+  await expect(stale).toContainText('Ваш талон більше не в черзі')
+  await expect(stale).toContainText('B-001')
+  await expect(page.getByRole('region', { name: 'Талон видано' })).toHaveCount(0)
+  await expect(page.getByText(/^Готово:/)).toHaveCount(0)
 })
 
 test.describe('cancelled requests are expected here', () => {
@@ -113,7 +118,7 @@ test.describe('cancelled requests are expected here', () => {
   })
 })
 
-test('T13.5-X4 200-row journal on a 390 px screen: no horizontal page scroll, journal scrolls inside its region', async ({ page, api }, testInfo) => {
+test('T13.5-X4 200-row journal on a 390 px screen: no horizontal page scroll, every row readable without inner scrolling', async ({ page, api }, testInfo) => {
   test.setTimeout(90_000)
   for (let batch = 0; batch < 10; batch++) {
     await Promise.all(Array.from({ length: 20 }, (_, i) => api.issue(i % 3 === 0 ? 'Currency' : 'Regular')))
@@ -125,8 +130,7 @@ test('T13.5-X4 200-row journal on a 390 px screen: no horizontal page scroll, jo
   await expectJournalMatches(page, server)
   const m = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }))
   expect(m.scrollWidth).toBeLessThanOrEqual(m.innerWidth)
-  const region = page.getByRole('region', { name: 'Журнал талонів (таблиця прокручується)' })
-  await expect(region).toBeVisible()
-  await expect(region).toHaveAttribute('tabindex', '0')
+  expect(await cellsOutsideViewport(page, journalTable(page))).toEqual([])
+  await journalTable(page).locator('tbody tr').last().scrollIntoViewIfNeeded()
   await page.screenshot({ path: testInfo.outputPath('X4-journal-200-mobile-390.png') })
 })
