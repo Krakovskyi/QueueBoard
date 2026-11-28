@@ -44,7 +44,11 @@ public class HttpConcurrencyTests(WebApplicationFactory<Program> factory) : ICla
             t.GetProperty("estimatedWaitMinutes").GetInt32(),
             t.GetProperty("estimatedStartAt").GetString()!,
             Enum.Parse<TicketStatus>(t.GetProperty("status").GetString()!)));
-        return new QueueSnapshot(root.GetProperty("now").GetString()!, [.. windows], [.. tickets]);
+        return new QueueSnapshot(
+            root.GetProperty("now").GetString()!,
+            root.GetProperty("demoSessionId").GetString()!,
+            [.. windows],
+            [.. tickets]);
     }
 
     [Fact]

@@ -56,7 +56,7 @@ public class QueueLimitsAndResetTests
     public void T07_reset_after_two_currency_restores_initial_state_and_numbering()
     {
         var service = new QueueService(WindowConfiguration.Default);
-        var initial = DomainJson.Serialize(service.GetSnapshot());
+        var initial = service.GetSnapshot();
         Assert.IsType<TicketIssued>(service.Issue(ServiceType.Currency));
         Assert.IsType<TicketIssued>(service.Issue(ServiceType.Currency));
 
@@ -65,8 +65,9 @@ public class QueueLimitsAndResetTests
         Assert.Equal(ReferenceData.InitialLoads, SnapshotAssert.Loads(reset));
         Assert.All(reset.Windows, w => Assert.Equal(0, w.WaitingTicketCount));
         Assert.Empty(reset.Tickets);
-        Assert.Equal(initial, DomainJson.Serialize(reset));
-        Assert.Equal(initial, DomainJson.Serialize(service.GetSnapshot()));
+        SnapshotAssert.SameQueueState(initial, reset);
+        Assert.NotEqual(initial.DemoSessionId, reset.DemoSessionId);
+        Assert.Equal(DomainJson.Serialize(reset), DomainJson.Serialize(service.GetSnapshot()));
 
         var next = Assert.IsType<TicketIssued>(service.Issue(ServiceType.Currency));
         Assert.Equal(new Ticket("B-001", ServiceType.Currency, "01", 2, "09:02", TicketStatus.Waiting), next.Ticket);

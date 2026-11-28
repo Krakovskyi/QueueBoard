@@ -12,7 +12,7 @@ public class LiveAllocationTests
         Assert.IsType<TicketIssued>(service.Issue(type));
 
     [Fact]
-    public void Initial_snapshot_has_five_windows_with_brief_values_and_no_tickets()
+    public void Initial_snapshot_has_five_demo_windows_and_no_tickets()
     {
         var snapshot = NewService().GetSnapshot();
 
@@ -94,7 +94,7 @@ public class LiveAllocationTests
 
     [Fact]
     [Trait("Spec", "T03b")]
-    public void T03b_twelve_requests_through_live_allocator_match_reference_column_B()
+    public void T03b_twelve_requests_through_live_allocator_match_strategy_B_reference_assignments()
     {
         var service = NewService();
 

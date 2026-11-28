@@ -37,6 +37,9 @@ var app = builder.Build();
 // Opaque marker created once per process; unchanged by demo reset.
 var generation = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
 
+// Create the queue now, so its first demo session id dates from process start rather than the first request.
+app.Services.GetRequiredService<QueueService>();
+
 if (!app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
 {
     app.Logger.LogWarning(

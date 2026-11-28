@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Security.Cryptography;
 
 namespace QueueBoard.Api.Domain;
 
@@ -17,12 +18,14 @@ public sealed class QueueService
     private readonly WindowConfiguration _configuration;
     private readonly List<Ticket> _tickets = new(Capacity);
     private AllocationState _state;
+    private string _demoSessionId;
 
     public QueueService(WindowConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         _configuration = configuration;
         _state = new AllocationState(configuration);
+        _demoSessionId = NewDemoSessionId(previous: null);
     }
 
     public static string FormatNumber(int sequence) =>
@@ -67,17 +70,34 @@ public sealed class QueueService
         }
     }
 
-    /// <summary>Restores the initial loads, empties the ticket list and restarts numbering at B-001.</summary>
+    /// <summary>
+    /// Restores the initial loads, empties the ticket list, restarts numbering at B-001 and starts a new demo session
+    /// (a new <see cref="QueueSnapshot.DemoSessionId"/>).
+    /// </summary>
     public QueueSnapshot Reset()
     {
         lock (_gate)
         {
             _tickets.Clear();
             _state = new AllocationState(_configuration);
+            _demoSessionId = NewDemoSessionId(_demoSessionId);
             return CreateSnapshot();
         }
     }
 
     private QueueSnapshot CreateSnapshot() =>
-        new(SimulationClock.Start, _state.ToWindowStates(), _tickets.ToImmutableArray());
+        new(SimulationClock.Start, _demoSessionId, _state.ToWindowStates(), _tickets.ToImmutableArray());
+
+    /// <summary>8 random bytes as lowercase hex; guaranteed to differ from the previous session id.</summary>
+    private static string NewDemoSessionId(string? previous)
+    {
+        string next;
+        do
+        {
+            next = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
+        }
+        while (next == previous);
+
+        return next;
+    }
 }

@@ -1,6 +1,6 @@
 namespace QueueBoard.Tests.TestSupport;
 
-/// <summary>Every invalid POST /api/tickets body from the contract, with the expected error code.</summary>
+/// <summary>Invalid POST /api/tickets bodies covering every rejection rule, with the expected error code.</summary>
 public static class InvalidBodies
 {
     public const string Malformed = "malformed_request";

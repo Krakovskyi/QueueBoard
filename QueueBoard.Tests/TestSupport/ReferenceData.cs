@@ -2,7 +2,10 @@ using QueueBoard.Api.Domain;
 
 namespace QueueBoard.Tests.TestSupport;
 
-/// <summary>Expected values of scenario C (order RRRRFRRFRRFF) and of the second order RRRRRRRRFFFF.</summary>
+/// <summary>
+/// Expected strategy comparison results: per-client assignments and totals for the order RRRRFRRFRRFF, and totals for
+/// the second order RRRRRRRRFFFF (both with initial remaining minutes 2/4/5/6/7 on windows 01-05).
+/// </summary>
 public static class ReferenceData
 {
     public sealed record Row(string Client, ServiceType ServiceType, string WindowA, int WaitA, string WindowB, int WaitB);

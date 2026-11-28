@@ -27,9 +27,15 @@ public sealed record WindowState(
     int NextAvailableWaitMinutes,
     int WaitingTicketCount);
 
-/// <summary>An immutable, internally consistent copy of the live queue.</summary>
+/// <summary>
+/// An immutable, internally consistent copy of the live queue.
+/// <see cref="DemoSessionId"/> is an opaque random value created when the queue is created and replaced on every
+/// reset, so a client can tell that the shared demo was reset since it last looked. It is not an identity and not a
+/// security token.
+/// </summary>
 public sealed record QueueSnapshot(
     string Now,
+    string DemoSessionId,
     ImmutableArray<WindowState> Windows,
     ImmutableArray<Ticket> Tickets);
 

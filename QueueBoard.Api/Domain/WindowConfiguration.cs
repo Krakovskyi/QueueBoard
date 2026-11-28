@@ -46,7 +46,7 @@ public sealed class WindowDefinition
 }
 
 /// <summary>
-/// The set of windows and their initial state. Injected as a singleton; <see cref="Default"/> is the five windows of the brief.
+/// The set of windows and their initial state. Injected as a singleton; <see cref="Default"/> is the five demo windows.
 /// </summary>
 public sealed class WindowConfiguration
 {

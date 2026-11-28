@@ -60,6 +60,24 @@ public static class HttpHelpers
             $"Expected Cache-Control: no-store, got '{response.Headers.CacheControl}'");
     }
 
+    /// <summary>The <c>demoSessionId</c> of a snapshot body, or of the <c>queue</c> inside a 201 body.</summary>
+    public static string SessionId(string body)
+    {
+        using var document = JsonDocument.Parse(body);
+        var root = document.RootElement;
+        var snapshot = root.TryGetProperty("queue", out var queue) ? queue : root;
+        return snapshot.GetProperty("demoSessionId").GetString()!;
+    }
+
+    /// <summary>A snapshot body with <c>demoSessionId</c> blanked, for comparisons across a reset.</summary>
+    public static string WithoutSessionId(string snapshotBody)
+    {
+        var id = SessionId(snapshotBody);
+        var marker = $"\"demoSessionId\":\"{id}\"";
+        Assert.Equal(1, snapshotBody.Split(marker).Length - 1);
+        return snapshotBody.Replace(marker, "\"demoSessionId\":\"\"", StringComparison.Ordinal);
+    }
+
     public static JsonElement Ticket(string issueResponseBody)
     {
         using var document = JsonDocument.Parse(issueResponseBody);

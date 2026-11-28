@@ -38,6 +38,7 @@ public static class SnapshotAssert
     public static void Consistent(QueueSnapshot snapshot, WindowConfiguration configuration)
     {
         Assert.Equal("09:00", snapshot.Now);
+        Assert.Matches(DemoSessionIdPattern, snapshot.DemoSessionId);
         Assert.Equal(configuration.Windows.Length, snapshot.Windows.Length);
         Assert.True(snapshot.Tickets.Length <= QueueService.Capacity);
 
@@ -73,4 +74,16 @@ public static class SnapshotAssert
 
     public static int[] Loads(QueueSnapshot snapshot) =>
         snapshot.Windows.Select(w => w.NextAvailableWaitMinutes).ToArray();
+
+    /// <summary>Opaque demo session id: 8 random bytes as lowercase hex.</summary>
+    public const string DemoSessionIdPattern = "^[0-9a-f]{16}$";
+
+    /// <summary>
+    /// Compares everything except the demo session id, byte for byte. Use only where the two snapshots legitimately
+    /// come from different sessions (a reset in between, or a replay on a fresh service).
+    /// </summary>
+    public static void SameQueueState(QueueSnapshot expected, QueueSnapshot actual) =>
+        Assert.Equal(
+            DomainJson.Serialize(expected with { DemoSessionId = "" }),
+            DomainJson.Serialize(actual with { DemoSessionId = "" }));
 }

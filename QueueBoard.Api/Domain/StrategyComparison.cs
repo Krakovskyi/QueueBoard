@@ -32,7 +32,7 @@ public sealed record StrategyResult(string Id, ImmutableArray<ClientAssignment> 
 public sealed record ComparisonResult(ImmutableArray<ServiceType> Order, ImmutableArray<StrategyResult> Strategies);
 
 /// <summary>
-/// Scenario C: all clients arrive at 09:00 in a given order; each strategy runs on its own fresh copy of the
+/// Strategy comparison: all clients arrive at 09:00 in a given order; each strategy runs on its own fresh copy of the
 /// initial window state through the same <see cref="Allocator"/>, differing only in its <see cref="AllocationPolicy"/>.
 /// Pure: no shared state is read or written.
 /// </summary>

@@ -100,6 +100,8 @@ public class ConcurrencyTests
         var service = new QueueService(configuration);
         var issuedCount = 0;
         var limitCount = 0;
+        var sessionIds = new List<string> { service.GetSnapshot().DemoSessionId };
+        var observedSessionIds = new ConcurrentBag<string>();
 
         var actions = new List<Func<int>>();
         for (var i = 0; i < issuers; i++)
@@ -116,6 +118,7 @@ public class ConcurrencyTests
                         case TicketIssued issued:
                             Assert.Equal(issued.Ticket, issued.Queue.Tickets[^1]);
                             SnapshotAssert.Consistent(issued.Queue, configuration);
+                            observedSessionIds.Add(issued.Queue.DemoSessionId);
                             Interlocked.Increment(ref issuedCount);
                             break;
                         case TicketRejected { Error: IssueError.DemoLimitReached }:
@@ -137,7 +140,9 @@ public class ConcurrencyTests
             {
                 for (var n = 0; n < readsPerReader; n++)
                 {
-                    SnapshotAssert.Consistent(service.GetSnapshot(), configuration);
+                    var snapshot = service.GetSnapshot();
+                    SnapshotAssert.Consistent(snapshot, configuration);
+                    observedSessionIds.Add(snapshot.DemoSessionId);
                 }
 
                 return 0;
@@ -151,6 +156,7 @@ public class ConcurrencyTests
                 var reset = service.Reset();
                 Assert.Empty(reset.Tickets);
                 Assert.Equal(ReferenceData.InitialLoads, SnapshotAssert.Loads(reset));
+                sessionIds.Add(reset.DemoSessionId); // only this thread writes the list
                 Thread.Sleep(1);
             }
 
@@ -162,6 +168,11 @@ public class ConcurrencyTests
         Assert.True(issuedCount > 0);
         Assert.Equal(issuers * issuesPerIssuer, issuedCount + limitCount);
         SnapshotAssert.Consistent(service.GetSnapshot(), configuration);
+
+        // Every reset started a new session, and every snapshot carried the initial id or one created by a reset.
+        Assert.Equal(resets + 1, sessionIds.Distinct().Count());
+        Assert.All(observedSessionIds, id => Assert.Contains(id, sessionIds));
+        Assert.Equal(sessionIds[^1], service.GetSnapshot().DemoSessionId);
     }
 
     /// <summary>
@@ -178,7 +189,7 @@ public class ConcurrencyTests
         }
 
         var replayFinal = replay.GetSnapshot();
-        Assert.Equal(DomainJson.Serialize(concurrent), DomainJson.Serialize(replayFinal));
+        SnapshotAssert.SameQueueState(concurrent, replayFinal);
         var durations = concurrent.Tickets.Sum(t => ServiceDurations.MinutesFor(t.ServiceType));
         Assert.Equal(24 + durations, SnapshotAssert.Loads(replayFinal).Sum());
     }

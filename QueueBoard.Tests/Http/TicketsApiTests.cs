@@ -16,7 +16,7 @@ public class TicketsApiTests(WebApplicationFactory<Program> factory) : IClassFix
     private readonly HttpClient _client = factory.CreateClient();
 
     [Fact]
-    public async Task Get_queue_returns_initial_snapshot_with_contract_shape_and_no_store()
+    public async Task Get_queue_returns_initial_snapshot_with_documented_shape_and_no_store()
     {
         await ResetAsync(_client);
 
@@ -27,8 +27,9 @@ public class TicketsApiTests(WebApplicationFactory<Program> factory) : IClassFix
         AssertNoStore(response);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = document.RootElement;
-        Assert.Equal(["now", "windows", "tickets"], root.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["now", "demoSessionId", "windows", "tickets"], root.EnumerateObject().Select(p => p.Name));
         Assert.Equal("09:00", root.GetProperty("now").GetString());
+        Assert.Matches(SnapshotAssert.DemoSessionIdPattern, root.GetProperty("demoSessionId").GetString());
         Assert.Equal(0, root.GetProperty("tickets").GetArrayLength());
         var windows = root.GetProperty("windows").EnumerateArray().Select(w => w.GetRawText()).ToArray();
         Assert.Equal(
@@ -283,8 +284,9 @@ public class TicketsApiTests(WebApplicationFactory<Program> factory) : IClassFix
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         AssertNoStore(response);
-        Assert.Equal(initial, reset);
-        Assert.Equal(initial, await GetQueueRawAsync(_client));
+        Assert.Equal(WithoutSessionId(initial), WithoutSessionId(reset));
+        Assert.NotEqual(SessionId(initial), SessionId(reset));
+        Assert.Equal(reset, await GetQueueRawAsync(_client));
         using (var document = JsonDocument.Parse(reset))
         {
             Assert.Equal(
