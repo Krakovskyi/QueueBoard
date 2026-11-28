@@ -1,0 +1,17 @@
+{
+  "name": "queueboard-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Independent Playwright E2E suite for QueueBoard: local production build (default) and an opt-in public HTTPS smoke.",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "test": "playwright test --project=local",
+    "test:public": "playwright test --project=public-smoke",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.60.0"
+  }
+}
