@@ -876,17 +876,22 @@ h2 {
 
 /* ---------------------------------------------------------------- tables */
 
-.table-scroll {
+/* Tables never scroll sideways: when space is short cells wrap, and at tablet
+   and phone widths rows are restyled as labelled cards (responsive section).
+   The wrapper has no overflow, so it is never a nameless scrollable Tab stop. */
+.table-wrap {
   width: 100%;
-  overflow-x: auto;
-  border-radius: 8px;
 }
 
 .data-table {
   width: 100%;
-  min-width: 560px;
   border-collapse: collapse;
   font-size: 15px;
+}
+
+.data-table th,
+.data-table td {
+  overflow-wrap: anywhere;
 }
 
 .data-table thead th {
@@ -896,7 +901,6 @@ h2 {
   font-size: 13px;
   font-weight: 750;
   text-align: left;
-  white-space: nowrap;
 }
 
 .data-table tbody th,
@@ -909,7 +913,6 @@ h2 {
 
 .data-table tbody th {
   font-weight: 700;
-  white-space: nowrap;
 }
 
 .data-table tbody tr:last-child th,
@@ -1122,12 +1125,92 @@ h2 {
 
 /* ------------------------------------------------------------- responsive */
 
+/* Tablets and phones (up to 960 px): one column for form and ticket card, the
+   main action before the window cards, and tables as labelled row cards.
+   Desktop (961 px and wider) keeps cards first and real table layout. */
 @media (max-width: 960px) {
   .issue-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* Window cards contain no controls, so focus order still matches the
+     visual order after this reordering. */
+  .board-top {
+    order: 1;
+  }
+
+  .issue-grid {
+    order: 2;
+  }
+
+  .windows-section {
+    order: 3;
+  }
+
+  .journal {
+    order: 4;
+  }
+
+  /* One small card per row with labelled fields: no column is hidden in a
+     sideways scroll. Explicit ARIA roles in the markup keep table semantics. */
+  .stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .stack-table,
+  .stack-table tbody {
+    display: block;
+  }
+
+  .stack-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px 16px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .stack-table tbody tr + tr {
+    margin-top: 10px;
+  }
+
+  .stack-table tbody th,
+  .stack-table tbody td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .stack-table tbody th {
+    grid-column: 1 / -1;
+    font-size: 16px;
+  }
+
+  .stack-table tbody td.cell-wide,
+  .stack-table tbody td.table-empty {
+    grid-column: 1 / -1;
+  }
+
+  .stack-table td[data-label]::before {
+    content: attr(data-label);
+    /* Same label with empty alternative text: the column header already names it. */
+    content: attr(data-label) / '';
+    display: block;
+    margin-bottom: 2px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
 }
 
+/* Phones */
 @media (max-width: 720px) {
   .main-nav {
     order: 3;
@@ -1162,89 +1245,6 @@ h2 {
 
   .metric-value {
     font-size: 26px;
-  }
-
-  /* The main action comes first on phones: issue form and ticket card before
-     the window cards. Window cards contain no controls, so focus order stays
-     the same as the visual order. */
-  .board-top {
-    order: 1;
-  }
-
-  .issue-grid {
-    order: 2;
-  }
-
-  .windows-section {
-    order: 3;
-  }
-
-  .journal {
-    order: 4;
-  }
-
-  /* Tables become one small card per row with labelled fields, so no column
-     is hidden in a sideways scroll. Explicit ARIA roles keep table semantics. */
-  .stack-table {
-    min-width: 0;
-  }
-
-  .stack-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-
-  .stack-table,
-  .stack-table tbody {
-    display: block;
-  }
-
-  .stack-table tbody tr {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 12px;
-    padding: 12px 14px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-  }
-
-  .stack-table tbody tr + tr {
-    margin-top: 10px;
-  }
-
-  .stack-table tbody th,
-  .stack-table tbody td {
-    display: block;
-    min-width: 0;
-    padding: 0;
-    border-bottom: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .stack-table tbody th {
-    grid-column: 1 / -1;
-    font-size: 16px;
-    white-space: normal;
-  }
-
-  .stack-table tbody td.cell-wide,
-  .stack-table tbody td.table-empty {
-    grid-column: 1 / -1;
-  }
-
-  .stack-table td[data-label]::before {
-    content: attr(data-label);
-    /* Same label with empty alternative text: the column header already names it. */
-    content: attr(data-label) / '';
-    display: block;
-    margin-bottom: 2px;
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: 700;
   }
 }
 

@@ -497,7 +497,7 @@ function Journal({ snapshot }: { snapshot: QueueSnapshot | null }) {
       {snapshot === null ? (
         <p className="empty-text">Журнал з’явиться після завантаження стану черги.</p>
       ) : (
-        <div className="table-scroll">
+        <div className="table-wrap">
           {/* Explicit roles keep table semantics when narrow screens restyle rows as cards. */}
           <table className="data-table stack-table" role="table">
             <caption className="sr-only">Журнал талонів у порядку видачі</caption>

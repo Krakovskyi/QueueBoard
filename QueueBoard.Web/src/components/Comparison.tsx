@@ -309,7 +309,7 @@ function DetailsTable({ strategies }: { strategies: StrategyResult[] }) {
         <h2 id="details-title">Контроль розрахунку</h2>
         <p className="panel-meta">Суми у хвилинах · середні та максимуми у хв:сек · оцінки моделі</p>
       </div>
-      <div className="table-scroll">
+      <div className="table-wrap">
         {/* Explicit roles keep table semantics when narrow screens restyle rows as cards. */}
         <table className="data-table stack-table" role="table">
           <caption className="sr-only">
@@ -363,7 +363,7 @@ function AssignmentsTable({ a, b }: { a: StrategyResult; b: StrategyResult }) {
           {a.assignments.length} клієнтів · вікно та очікування до початку (хв:сек)
         </p>
       </div>
-      <div className="table-scroll">
+      <div className="table-wrap">
         {/* Explicit roles keep table semantics when narrow screens restyle rows as cards. */}
         <table className="data-table stack-table" role="table">
           <caption className="sr-only">
