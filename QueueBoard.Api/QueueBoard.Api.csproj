@@ -6,4 +6,65 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <!--
+    Visual Studio (F5 / Build) only: build the React UI from ../QueueBoard.Web into wwwroot before the API is built,
+    so a fresh clone opens a working UI without typing npm commands. The CLI flow (dotnet build/run/test/publish),
+    the release package and the E2E suite are unchanged: they never set BuildingInsideVisualStudio. Design-time
+    builds (IntelliSense) are skipped too.
+    Incremental: skipped while wwwroot/index.html is newer than every frontend input; npm ci runs only when
+    node_modules is missing or older than package-lock.json. Nothing runs when the app starts (also not in Azure).
+  -->
+  <PropertyGroup>
+    <QueueBoardWebDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../QueueBoard.Web'))</QueueBoardWebDir>
+    <QueueBoardWebLock>$(QueueBoardWebDir)/package-lock.json</QueueBoardWebLock>
+    <QueueBoardWebMarker>$(QueueBoardWebDir)/node_modules/.package-lock.json</QueueBoardWebMarker>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(BuildingInsideVisualStudio)' == 'true' And Exists('$(QueueBoardWebDir)/package.json')">
+    <QueueBoardWebInput Include="$(QueueBoardWebDir)/src/**/*;$(QueueBoardWebDir)/public/**/*" />
+    <QueueBoardWebInput Include="$(QueueBoardWebDir)/index.html;$(QueueBoardWebDir)/package.json;$(QueueBoardWebLock)" />
+    <QueueBoardWebInput Include="$(QueueBoardWebDir)/vite.config.ts;$(QueueBoardWebDir)/tsconfig*.json" />
+    <!-- Lets the Visual Studio fast up-to-date check notice frontend edits. -->
+    <UpToDateCheckInput Include="@(QueueBoardWebInput)" />
+  </ItemGroup>
+
+  <!-- npm ci only when node_modules is missing or older than package-lock.json (npm ci rewrites the marker). -->
+  <Target Name="QueueBoardNpmCi"
+          Condition="'$(BuildingInsideVisualStudio)' == 'true' And '$(DesignTimeBuild)' != 'true' And Exists('$(QueueBoardWebDir)/package.json')"
+          Inputs="$(QueueBoardWebLock)"
+          Outputs="$(QueueBoardWebMarker)">
+    <CallTarget Targets="QueueBoardCheckNode" />
+    <Message Importance="high" Text="QueueBoard: npm ci у QueueBoard.Web (перший запуск, близько хвилини)…" />
+    <Exec Command="npm ci --no-audit --no-fund" WorkingDirectory="$(QueueBoardWebDir)" />
+  </Target>
+
+  <Target Name="QueueBoardBuildWeb"
+          BeforeTargets="BeforeBuild"
+          Condition="'$(BuildingInsideVisualStudio)' == 'true' And '$(DesignTimeBuild)' != 'true' And Exists('$(QueueBoardWebDir)/package.json')"
+          Inputs="@(QueueBoardWebInput)"
+          Outputs="$(MSBuildProjectDirectory)/wwwroot/index.html">
+    <CallTarget Targets="QueueBoardCheckNode" />
+    <CallTarget Targets="QueueBoardNpmCi" />
+    <Message Importance="high" Text="QueueBoard: npm run build (React → QueueBoard.Api/wwwroot)…" />
+    <Exec Command="npm run build" WorkingDirectory="$(QueueBoardWebDir)" />
+
+    <!-- Vite replaced the hashed files: drop the wwwroot items evaluated before this target ran (by item, because a
+         wildcard Remove inside a target only matches files that still exist) and add the new files. -->
+    <ItemGroup>
+      <_QueueBoardOldContent Include="@(Content)" Condition="$([System.String]::Copy('%(Content.Identity)').Replace('\','/').StartsWith('wwwroot/'))" />
+      <Content Remove="@(_QueueBoardOldContent)" />
+      <Content Include="wwwroot/**" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="QueueBoardCheckNode">
+    <Exec Command="node --version" IgnoreExitCode="true" StandardOutputImportance="low">
+      <Output TaskParameter="ExitCode" PropertyName="_QueueBoardNodeExit" />
+    </Exec>
+    <Warning Condition="'$(_QueueBoardNodeExit)' != '0' And Exists('$(MSBuildProjectDirectory)/wwwroot/index.html')"
+             Text="QueueBoard: Node.js не знайдено — UI у wwwroot може бути застарілим. Встановіть Node.js ^20.19 або &gt;=22.12 і перезапустіть Visual Studio." />
+    <Error Condition="'$(_QueueBoardNodeExit)' != '0' And !Exists('$(MSBuildProjectDirectory)/wwwroot/index.html')"
+           Text="QueueBoard: Node.js не знайдено. Встановіть Node.js ^20.19 або &gt;=22.12 (разом з npm) і перезапустіть Visual Studio, або зберіть UI вручну з кореня репозиторію: npm ci --prefix QueueBoard.Web, потім npm run build --prefix QueueBoard.Web." />
+  </Target>
+
 </Project>

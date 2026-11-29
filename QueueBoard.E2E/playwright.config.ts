@@ -6,6 +6,8 @@ import { resolveLocalBaseUrl } from './tests/support/targets'
 //                 Destructive, negative, reset and race tests run only here.
 //   public-smoke  (opt-in `npm run test:public`): low-volume read/issue smoke against an explicit HTTPS
 //                 allowlist from QB_PUBLIC_APP_URL / QB_PUBLIC_STANDBY_URL. Never started by `npm test`.
+//   standby       (`npm run test:standby`): the static docs/standby/index.html (or QB_STANDBY_FILE) in real Chromium on
+//                 an isolated fake origin with a mocked /healthz. Offline by construction; needs no local server.
 
 // Throws for anything that is not http://127.0.0.1|localhost|[::1]:<port>.
 const localBaseURL = resolveLocalBaseUrl()
@@ -20,7 +22,8 @@ function selectedProjects(argv: string[]): string[] {
 }
 
 const projectsOnCommandLine = selectedProjects(process.argv)
-// The local server is needed unless only public-smoke was selected explicitly.
+// The local server is needed only when no project is selected or `local` is selected explicitly:
+// `--project=public-smoke` and `--project=standby` never start it.
 const needsLocalServer = projectsOnCommandLine.length === 0 || projectsOnCommandLine.includes('local')
 
 export default defineConfig({
@@ -58,6 +61,16 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1440, height: 900 },
+      },
+    },
+    {
+      name: 'standby',
+      testDir: './tests/standby',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 900 },
+        // Belt and braces next to the tests' catch-all route: any name that is not intercepted cannot resolve.
+        launchOptions: { args: ['--host-resolver-rules=MAP * ~NOTFOUND'] },
       },
     },
   ],

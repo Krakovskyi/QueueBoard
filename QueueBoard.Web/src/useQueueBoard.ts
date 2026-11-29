@@ -44,7 +44,7 @@ export interface BoardNotice {
  */
 export type RefreshMode = 'auto' | 'if-empty' | 'manual'
 
-type InternalRefreshMode = RefreshMode | 'follow-up'
+type InternalRefreshMode = RefreshMode | 'follow-up' | 'verify'
 
 export interface QueueBoard {
   snapshot: QueueSnapshot | null
@@ -63,6 +63,8 @@ export interface QueueBoard {
   refresh: (mode: RefreshMode) => void
   issue: (service: ServiceType) => void
   reset: () => void
+  /** One read-only GET that updates the board; resolves with the shown snapshot, or null if it failed. */
+  revalidate: () => Promise<QueueSnapshot | null>
 }
 
 export function useQueueBoard(): QueueBoard {
@@ -101,6 +103,8 @@ export function useQueueBoard(): QueueBoard {
         if (loadsInFlight.current > 0 || mutationInFlight.current) return false
       }
       if (mode === 'manual' && mutationInFlight.current) return false
+      // A re-check while an issue/reset is pending could overtake its 201/200 snapshot: refuse it.
+      if (mode === 'verify' && mutationInFlight.current) return false
 
       const seq = ++requestSeq.current
       loadsInFlight.current += 1
@@ -137,6 +141,11 @@ export function useQueueBoard(): QueueBoard {
     },
     [runRefresh],
   )
+
+  const revalidate = useCallback(async (): Promise<QueueSnapshot | null> => {
+    const ok = await runRefresh('verify')
+    return ok ? snapshotRef.current : null
+  }, [runRefresh])
 
   const issue = useCallback(
     (service: ServiceType) => {
@@ -254,5 +263,6 @@ export function useQueueBoard(): QueueBoard {
     refresh,
     issue,
     reset,
+    revalidate,
   }
 }

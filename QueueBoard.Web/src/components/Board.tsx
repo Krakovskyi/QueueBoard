@@ -1,5 +1,7 @@
-import { useEffect, useRef, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { QueueSnapshot, QueueWindow, ServiceType, Ticket, UnknownReason } from '../api'
+import { journalCsv, journalCsvFileName, saveBlob } from '../download'
+import { buildTicketPdf, ticketPdfFileName } from '../ticketPdf'
 import { formatMinutes, formatWindow } from '../format'
 import {
   capabilityLabel,
@@ -123,7 +125,9 @@ export function Board({ board }: BoardProps) {
         <div className="section-head">
           <h2 id="windows-title">Вікна обслуговування</h2>
           <p className="section-meta">
-            {stale ? 'Останній підтверджений стан' : 'Очікування враховує вже видані талони'}
+            {stale
+              ? 'Останній підтверджений стан'
+              : 'Очікування враховує вже видані талони · смужка — порівняно з найзавантаженішим вікном'}
           </p>
         </div>
         {snapshot ? (
@@ -133,6 +137,7 @@ export function Board({ board }: BoardProps) {
                 key={w.id}
                 window={w}
                 eligible={w.serviceTypes.includes(board.selectedService)}
+                maxLoad={Math.max(1, ...snapshot.windows.map((x) => x.nextAvailableWaitMinutes))}
               />
             ))}
           </ul>
@@ -175,10 +180,19 @@ export function Board({ board }: BoardProps) {
           personal={board.personal}
           personalStatus={status}
         />
-        <TicketCard issueState={board.issueState} personal={board.personal} status={status} />
+        <TicketCard
+          issueState={board.issueState}
+          personal={board.personal}
+          status={status}
+          windows={snapshot?.windows ?? null}
+          now={snapshot?.now ?? null}
+          stale={stale}
+          busy={busy !== null}
+          revalidate={board.revalidate}
+        />
       </div>
 
-      <Journal snapshot={snapshot} />
+      <Journal snapshot={snapshot} stale={stale} />
     </div>
   )
 }
@@ -192,9 +206,18 @@ function NoticeBox({ notice }: { notice: BoardNotice }) {
   )
 }
 
-function WindowCard({ window: w, eligible }: { window: QueueWindow; eligible: boolean }) {
+interface WindowCardProps {
+  window: QueueWindow
+  eligible: boolean
+  /** Largest nextAvailableWaitMinutes among the windows (scale of the relative meter). */
+  maxLoad: number
+}
+
+function WindowCard({ window: w, eligible, maxLoad }: WindowCardProps) {
   const titleId = `window-${w.id}-title`
   const supportsCurrency = w.serviceTypes.includes('Currency')
+  const load = w.nextAvailableWaitMinutes
+  const share = Math.max(4, Math.round((load / maxLoad) * 100))
   return (
     <li className={`window-card${eligible ? ' is-eligible' : ''}`} aria-labelledby={titleId}>
       <div className="window-head">
@@ -213,6 +236,17 @@ function WindowCard({ window: w, eligible }: { window: QueueWindow; eligible: bo
         <span className="window-wait-value">{formatMinutes(w.nextAvailableWaitMinutes)}</span>{' '}
         <span className="window-wait-label">Очікування нового клієнта</span>
       </p>
+      <div
+        className={`load-meter${eligible ? ' is-eligible' : ''}`}
+        role="meter"
+        aria-label={`Навантаження вікна ${w.id}`}
+        aria-valuemin={0}
+        aria-valuemax={maxLoad}
+        aria-valuenow={load}
+        aria-valuetext={`${formatMinutes(load)}; найбільше серед вікон — ${formatMinutes(maxLoad)}`}
+      >
+        <span style={{ width: `${share}%` }} />
+      </div>
       <p className="window-count">У черзі: {w.waitingTicketCount}</p>
       <p className={`window-eligibility${eligible ? ' is-eligible' : ''}`}>
         {eligible ? (
@@ -296,6 +330,15 @@ function IssueForm(props: IssueFormProps) {
           />
         </div>
       </form>
+      <a className="compare-cta" href="#/comparison">
+        <span className="compare-cta-text">
+          <strong>Порівняння стратегій A і B</strong> на тих самих 12 клієнтах із завдання: хто скільки чекає і
+          чому менше середнє не завжди краще. Розрахунок на сервері, табло не змінюється.
+        </span>
+        <span className="compare-cta-go" aria-hidden="true">
+          →
+        </span>
+      </a>
     </section>
   )
 }
@@ -374,9 +417,112 @@ interface TicketCardProps {
   issueState: IssueState
   personal: PersonalTicket | null
   status: PersonalStatus
+  windows: QueueWindow[] | null
+  now: string | null
+  /** The last GET failed: the shown state may be outdated, so the ticket cannot be confirmed as still valid. */
+  stale: boolean
+  /** An issue or reset request is pending: the ticket cannot be re-checked until it finishes. */
+  busy: boolean
+  revalidate: () => Promise<QueueSnapshot | null>
 }
 
-function TicketCard({ issueState, personal, status }: TicketCardProps) {
+const SERVICE_ACCUSATIVE: Record<string, string> = {
+  Regular: 'Звичайну операцію',
+  Currency: 'Валютну операцію',
+}
+
+interface AllocationReasonProps {
+  ticket: Ticket
+  windows: QueueWindow[] | null
+  now: string | null
+}
+
+/** Why this window: the rule and the confirmed numbers only, no claims about other windows' loads. */
+function AllocationReason({ ticket: t, windows, now }: AllocationReasonProps) {
+  const eligible = (windows ?? [])
+    .filter((w) => w.serviceTypes.includes(t.serviceType))
+    .map((w) => formatWindow(w.id))
+  const assigned = (windows ?? []).find((w) => w.id === t.windowId)
+  const who =
+    eligible.length === 0
+      ? 'придатні вікна'
+      : windows !== null && eligible.length === windows.length
+        ? `усі ${eligible.length} вікон`
+        : eligible.length === 1
+          ? `лише вікно ${eligible[0]}`
+          : `вікна ${eligible.slice(0, -1).join(', ')} і ${eligible[eligible.length - 1]}`
+  return (
+    <details className="ticket-why" open>
+      <summary>Чому вікно {formatWindow(t.windowId)}?</summary>
+      <p>
+        {SERVICE_ACCUSATIVE[t.serviceType] ?? serviceLabel(t.serviceType)} обслуговують {who}. Сервер обирає з
+        них те, що звільниться найраніше, а якщо таких кілька — з меншим номером. Для цього талона це{' '}
+        {formatWindow(t.windowId)}: перед вами {formatMinutes(t.estimatedWaitMinutes)}.
+      </p>
+      <p>
+        Очікування = залишок поточної операції у вікні + операції талонів, які вже стоять до нього. Початок{' '}
+        {t.estimatedStartAt} = {now ?? '09:00'} (час симуляції) + {formatMinutes(t.estimatedWaitMinutes)}.
+      </p>
+      {assigned && (
+        <p>
+          Зараз навантаження вікна {formatWindow(assigned.id)} — {formatMinutes(assigned.nextAvailableWaitMinutes)}:
+          стільки чекатиме наступний клієнт, якого направлять у це вікно.
+        </p>
+      )}
+    </details>
+  )
+}
+
+type PdfState = 'idle' | 'working' | 'error'
+
+interface TicketPdfButtonProps {
+  personal: PersonalTicket
+  busy: boolean
+  revalidate: () => Promise<QueueSnapshot | null>
+}
+
+/**
+ * Saves the confirmed ticket as PDF. Never sends an issue request. First one read-only GET confirms the ticket is
+ * still in the current demo session (another visitor may have reset it); if not, the card switches to the reset /
+ * missing state and no PDF is made. The PDF itself is built only from the ticket of the 201 response.
+ */
+function TicketPdfButton({ personal, busy, revalidate }: TicketPdfButtonProps) {
+  const [state, setState] = useState<PdfState>('idle')
+  const download = async () => {
+    if (state === 'working' || busy) return
+    setState('working')
+    try {
+      const fresh = await revalidate()
+      if (fresh === null) {
+        setState('error')
+        return
+      }
+      if (personalStatus(personal, fresh) !== 'current') return // the card now explains what happened
+      const bytes = await buildTicketPdf(personal)
+      saveBlob(new Blob([bytes as BlobPart], { type: 'application/pdf' }), ticketPdfFileName(personal.ticket))
+      setState('idle')
+    } catch {
+      setState('error')
+    }
+  }
+  return (
+    <div className="ticket-download">
+      <ActionButton
+        type="button"
+        className="btn btn-ticket"
+        onClick={() => void download()}
+        inactive={state === 'working' || busy}
+      >
+        {state === 'working' ? 'Готуємо PDF…' : 'Завантажити талон (PDF)'}
+      </ActionButton>
+      <p className="ticket-download-status" role="status" aria-live="polite">
+        {state === 'error' && 'Не вдалося створити PDF або перевірити, що талон ще в черзі. Талон не змінився — спробуйте ще раз.'}
+      </p>
+    </div>
+  )
+}
+
+function TicketCard({ issueState, personal, status, windows, now, stale, busy, revalidate }: TicketCardProps) {
   if (issueState.kind === 'unknown') {
     return (
       <section className="ticket-card ticket-card-unknown" aria-labelledby="ticket-title">
@@ -483,17 +629,62 @@ function TicketCard({ issueState, personal, status }: TicketCardProps) {
         <p>Орієнтовний початок: {t.estimatedStartAt} · очікуйте виклику.</p>
         <p className="ticket-disclaimer">Прогноз до початку операції, не гарантія.</p>
       </div>
+      <AllocationReason ticket={t} windows={windows} now={now} />
+      {stale ? (
+        <p className="ticket-download-hint">
+          PDF стане доступним після успішного оновлення стану черги — зараз не можна підтвердити, що талон ще в черзі.
+        </p>
+      ) : (
+        <TicketPdfButton
+          key={`${t.number}|${personal.demoSessionId ?? ''}`}
+          personal={personal}
+          busy={busy}
+          revalidate={revalidate}
+        />
+      )}
     </section>
   )
 }
 
-function Journal({ snapshot }: { snapshot: QueueSnapshot | null }) {
+function Journal({ snapshot, stale }: { snapshot: QueueSnapshot | null; stale: boolean }) {
+  const count = snapshot?.tickets.length ?? 0
+  const exportBlocked = snapshot === null || count === 0 || stale
+  const exportHint =
+    snapshot === null
+      ? null
+      : stale
+        ? 'Експорт стане доступним після успішного оновлення стану.'
+        : count === 0
+          ? 'Експорт стане доступним після першого талона.'
+          : null
+  const exportCsv = () => {
+    if (exportBlocked || snapshot === null) return
+    saveBlob(new Blob([journalCsv(snapshot)], { type: 'text/csv;charset=utf-8' }), journalCsvFileName(snapshot))
+  }
   return (
     <section className="panel journal" aria-labelledby="journal-title">
       <div className="panel-head">
         <h2 id="journal-title">Журнал талонів</h2>
-        {snapshot && <p className="panel-meta">Видано: {snapshot.tickets.length}</p>}
+        <div className="journal-tools">
+          {snapshot && <p className="panel-meta">Видано: {count}</p>}
+          {snapshot && (
+            <ActionButton
+              type="button"
+              className="btn btn-secondary btn-small"
+              onClick={exportCsv}
+              inactive={exportBlocked}
+              aria-describedby={exportHint ? 'journal-export-hint' : undefined}
+            >
+              Експорт журналу (CSV)
+            </ActionButton>
+          )}
+        </div>
       </div>
+      {exportHint && (
+        <p id="journal-export-hint" className="journal-export-hint">
+          {exportHint}
+        </p>
+      )}
       {snapshot === null ? (
         <p className="empty-text">Журнал з’явиться після завантаження стану черги.</p>
       ) : (

@@ -40,14 +40,15 @@
     </div>
   </div>
   <div class="card">
-    <p id="status" role="status" aria-live="polite">Запускаємо демо, перший запуск може тривати довше.</p>
+    <p id="status" role="status" aria-live="polite" tabindex="-1">Відкрийте демо кнопкою нижче. Після простою перше відкриття може тривати довше.</p>
     <div class="actions">
       <a id="open" class="btn primary" href="https://queueboard-demo.azurewebsites.net/">Відкрити QueueBoard</a>
       <button id="retry" class="btn secondary" type="button" hidden>Перевірити ще раз</button>
     </div>
-    <p class="note">Демо працює на безкоштовному тарифі Azure: після простою платформа може вивантажити застосунок, тоді перше відкриття триває довше (до хвилини). Це спільне демо з синтетичними даними — талони інших відвідувачів теж видно, дані можуть скидатися.</p>
+    <p class="note">Демо працює на безкоштовному тарифі Azure: після простою платформа може вивантажити застосунок, тоді перше відкриття триває довше. Сторінка один раз перевіряє готовність і чекає відповіді щонайбільше 60 секунд — це межа лише цієї перевірки, а не час запуску застосунку; кнопка «Відкрити QueueBoard» працює і без перевірки. Це спільне демо з синтетичними даними — талони інших відвідувачів теж видно, дані можуть скидатися.</p>
     <ul class="links">
-      <li><a href="https://github.com/Krakovskyi/QueueBoard">Код і README на GitHub</a></li>
+      <li><a href="https://queueboard-demo.azurewebsites.net/guide/">Документація: що реалізовано і як перевірити</a></li>
+      <li><a href="https://github.com/Krakovskyi/QueueBoard">GitHub · вихідний код і README</a></li>
       <li><a href="https://github.com/Krakovskyi/QueueBoard/blob/main/docs/QueueBoard-Guide.pdf">PDF-гайд</a></li>
     </ul>
   </div>
@@ -56,26 +57,39 @@
 (function () {
   "use strict";
   var APP_URL = "https://queueboard-demo.azurewebsites.net";           // public HTTPS origin of the QueueBoard app, set at deploy time
-  var TIMEOUT_MS = 60000;                // one bounded readiness request per visit
+  var TIMEOUT_MS = 60000;                // deadline of the single readiness request only, not of the app start
   var statusEl = document.getElementById("status");
   var openEl = document.getElementById("open");
   var retryEl = document.getElementById("retry");
-  var controller = null;
+  var controller = null;                 // AbortController of the pending request, null when none is pending
+  var started = false;                   // the one automatic attempt of this visit has begun
 
   function show(text, cls) {
     statusEl.textContent = text;
     statusEl.className = cls || "";
   }
 
-  function cancelPending() {
-    if (controller) {
-      controller.abort();
-      controller = null;
-    }
+  function isVisible() {
+    return document.visibilityState === "visible";
   }
 
+  // Clears `controller` before aborting, so the aborted request's handlers see that they are stale and stay silent.
+  function cancelPending() {
+    if (!controller) { return false; }
+    var pending = controller;
+    controller = null;
+    pending.abort();
+    return true;
+  }
+
+  // Sends one readiness request, and only from a visible page (never from a hidden, background or prerendered one).
   function check() {
+    if (!isVisible()) { return; }
+    started = true;
     cancelPending();
+    // The retry button disappears while checking: keep keyboard focus on the status line instead of losing it.
+    var refocus = document.activeElement === retryEl;
+    if (refocus) { statusEl.focus(); }
     retryEl.hidden = true;
     show("Запускаємо демо, перший запуск може тривати довше.");
     var current = new AbortController();
@@ -98,9 +112,10 @@
       .catch(function () {
         if (controller !== current) { return; }
         show(current.signal.aborted
-          ? "Демо ще не відповіло. Можна відкрити його кнопкою вище або перевірити ще раз."
-          : "Не вдалося перевірити готовність демо. Можна відкрити його кнопкою вище або перевірити ще раз.", "err");
+          ? "Демо ще не відповіло. Можна відкрити його кнопкою нижче або перевірити ще раз."
+          : "Не вдалося перевірити готовність демо. Можна відкрити його кнопкою нижче або перевірити ще раз.", "err");
         retryEl.hidden = false;
+        if (refocus && document.activeElement === statusEl) { retryEl.focus(); }
       })
       .then(function () {
         clearTimeout(timer);
@@ -108,17 +123,28 @@
       });
   }
 
+  function cancelOnLeave() {
+    if (cancelPending()) { show("Перевірку скасовано.", "err"); retryEl.hidden = false; }
+  }
+
+  // A retry happens only on an explicit click while the page is visible.
   retryEl.addEventListener("click", check);
-  // Leaving or hiding the page cancels the pending readiness request; nothing is retried in the background.
-  window.addEventListener("pagehide", function () {
-    if (controller) { cancelPending(); show("Перевірку скасовано.", "err"); retryEl.hidden = false; }
-  });
+  // Hiding or leaving the page cancels the pending request. Showing it again starts the visit's single automatic
+  // attempt only if none has begun yet (e.g. the page was opened in a background tab); after that nothing is retried
+  // automatically.
+  window.addEventListener("pagehide", cancelOnLeave);
   document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "hidden" && controller) {
-      cancelPending(); show("Перевірку скасовано.", "err"); retryEl.hidden = false;
+    if (document.visibilityState === "hidden") {
+      cancelOnLeave();
+    } else if (!started) {
+      check();
     }
   });
-  check();
+  if (isVisible()) {
+    check();
+  } else {
+    show("Перевірка готовності почнеться, коли сторінка стане видимою.");
+  }
 })();
 </script>
 </body>

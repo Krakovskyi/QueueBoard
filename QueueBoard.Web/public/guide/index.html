@@ -1,0 +1,1030 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QueueBoard — документація</title>
+<meta name="description" content="QueueBoard: що реалізовано, як працює і як перевірити. Бізнес-процес, архітектура, код, дані, Azure, тести.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23087869'/%3E%3Ctext x='16' y='22' font-family='Arial' font-size='18' font-weight='700' fill='white' text-anchor='middle'%3EQ%3C/text%3E%3C/svg%3E">
+<script>
+  // Theme before first paint: saved choice, otherwise the system setting.
+  try { var t = localStorage.getItem("qb-guide-theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) {}
+  document.documentElement.classList.add("js");
+</script>
+<style>
+:root {
+  --bg: #f6f8f9; --surface: #ffffff; --surface-2: #f1f5f6; --text: #13262f; --muted: #56707a; --line: #e1e9eb;
+  --primary: #087869; --primary-2: #0fa58f; --primary-soft: #e3f3f0; --accent: #557a94;
+  --warn: #a9562b; --warn-soft: #fdf1e9; --tip: #557a94; --tip-soft: #eef3f7;
+  --code-bg: #0e1d23; --code-head: #132831; --code-text: #d5e3e7;
+  --shadow: 0 1px 2px rgb(19 38 47 / .05), 0 8px 28px rgb(19 38 47 / .07);
+  --radius: 14px; --top: 64px; --grid: rgb(8 120 105 / .07);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0a1317; --surface: #0f1b20; --surface-2: #13232a; --text: #e2edf0; --muted: #93a9b1; --line: #1e3239;
+  --primary: #2cc2a7; --primary-2: #5fd9c3; --primary-soft: #11312c; --accent: #8fb1c9;
+  --warn: #f0a070; --warn-soft: #2c1b12; --tip: #8fb1c9; --tip-soft: #15242e;
+  --code-bg: #070f13; --code-head: #0d1a20; --code-text: #d5e3e7;
+  --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 10px 30px rgb(0 0 0 / .35); --grid: rgb(44 194 167 / .07);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0a1317; --surface: #0f1b20; --surface-2: #13232a; --text: #e2edf0; --muted: #93a9b1; --line: #1e3239;
+    --primary: #2cc2a7; --primary-2: #5fd9c3; --primary-soft: #11312c; --accent: #8fb1c9;
+    --warn: #f0a070; --warn-soft: #2c1b12; --tip: #8fb1c9; --tip-soft: #15242e;
+    --code-bg: #070f13; --code-head: #0d1a20; --code-text: #d5e3e7;
+    --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 10px 30px rgb(0 0 0 / .35); --grid: rgb(44 194 167 / .07);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif; }
+a { color: var(--primary); text-underline-offset: 3px; }
+code { font: .86em/1.4 ui-monospace, "Cascadia Code", Consolas, "Courier New", monospace; background: var(--surface-2); border: 1px solid var(--line); padding: .08em .38em; border-radius: 6px; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
+.skip { position: absolute; left: -999px; top: 8px; z-index: 100; background: var(--surface); padding: 8px 14px; border-radius: 8px; }
+.skip:focus { left: 12px; }
+
+/* progress + top bar */
+.progress { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 60; pointer-events: none; }
+.progress span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--primary), var(--primary-2), var(--accent)); box-shadow: 0 0 12px var(--primary-2); }
+.topbar { position: sticky; top: 0; z-index: 50; height: var(--top); display: flex; align-items: center; gap: 14px; padding: 0 20px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: saturate(180%) blur(14px); -webkit-backdrop-filter: saturate(180%) blur(14px); border-bottom: 1px solid var(--line); }
+.logo { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 750; letter-spacing: -.01em; white-space: nowrap; }
+.logo-mark { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; color: #fff; font-weight: 800; background: linear-gradient(135deg, #087869, #0fa58f); box-shadow: 0 4px 14px rgb(8 120 105 / .35); }
+.logo small { display: block; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .02em; margin-top: -3px; }
+.search-btn { flex: 0 1 380px; margin-left: auto; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; transition: border-color .2s, box-shadow .2s; }
+.search-btn:hover { border-color: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
+.search-btn span { flex: 1; text-align: left; }
+kbd { font: 12px ui-monospace, Consolas, monospace; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); }
+.top-actions { display: flex; align-items: center; gap: 6px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 10px; font-weight: 650; font-size: 14px; text-decoration: none; border: 1px solid var(--line); color: var(--text); background: var(--surface); cursor: pointer; transition: transform .15s, box-shadow .2s, background .2s; white-space: nowrap; font-family: inherit; }
+.btn:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+.btn-primary { color: #fff; border: 0; background: linear-gradient(135deg, #087869, #0fa58f); box-shadow: 0 6px 18px rgb(8 120 105 / .3); }
+.btn-gh { border-color: color-mix(in srgb, var(--text) 30%, transparent); font-weight: 700; }
+.btn .short { display: none; }
+.icon-btn { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+.icon-btn svg { width: 18px; height: 18px; }
+.menu-btn { display: none; }
+.theme-sun { display: none; }
+:root[data-theme="dark"] .theme-sun { display: block; } :root[data-theme="dark"] .theme-moon { display: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .theme-sun { display: block; } :root:not([data-theme="light"]) .theme-moon { display: none; } }
+
+/* layout */
+.layout { display: grid; grid-template-columns: 260px minmax(0, 1fr) 232px; max-width: 1480px; margin: 0 auto; }
+.sidebar, .toc { position: sticky; top: var(--top); height: calc(100vh - var(--top)); overflow-y: auto; padding: 26px 18px 40px; }
+.sidebar { border-right: 1px solid var(--line); }
+.nav-group { margin: 22px 10px 6px; font-size: 11.5px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+.nav-group:first-child { margin-top: 0; }
+.nav-link { position: relative; display: block; padding: 7px 12px; border-radius: 9px; color: var(--muted); text-decoration: none; font-size: 14.5px; font-weight: 550; transition: background .2s, color .2s; }
+.nav-link:hover { background: var(--surface-2); color: var(--text); }
+.nav-link[aria-current="true"] { color: var(--primary); background: var(--primary-soft); font-weight: 700; }
+.nav-link[aria-current="true"]::before { content: ""; position: absolute; left: -18px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--primary); }
+.side-card { margin-top: 26px; padding: 14px; border-radius: 12px; border: 1px dashed var(--line); font-size: 13px; color: var(--muted); }
+.side-card a { display: block; margin-top: 6px; font-weight: 650; }
+.toc-title { font-size: 11.5px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+.toc ul { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--line); }
+.toc li a { display: block; padding: 5px 0 5px 14px; margin-left: -2px; border-left: 2px solid transparent; color: var(--muted); text-decoration: none; font-size: 13.5px; line-height: 1.4; transition: color .2s, border-color .2s; }
+.toc li a:hover { color: var(--text); }
+.toc li a.active { color: var(--primary); border-left-color: var(--primary); font-weight: 650; }
+.toc-empty { font-size: 13px; color: var(--muted); }
+.content { min-width: 0; padding: 0 44px 80px; }
+
+/* hero */
+.hero { position: relative; margin: 26px 0 10px; padding: 46px 40px 38px; border-radius: 22px; overflow: hidden; border: 1px solid var(--line);
+  background: radial-gradient(900px 380px at 0% -20%, rgb(15 165 143 / .22), transparent 60%), radial-gradient(700px 360px at 100% 0%, rgb(85 122 148 / .2), transparent 60%), var(--surface); box-shadow: var(--shadow); }
+.hero::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 30px 30px; mask-image: radial-gradient(ellipse at 30% 0%, #000 30%, transparent 75%); -webkit-mask-image: radial-gradient(ellipse at 30% 0%, #000 30%, transparent 75%); pointer-events: none; }
+.hero-grid { position: relative; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(280px, .9fr); gap: 34px; align-items: center; }
+.eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-size: 13px; font-weight: 700; }
+.eyebrow i { width: 7px; height: 7px; border-radius: 50%; background: var(--primary-2); box-shadow: 0 0 0 4px rgb(15 165 143 / .2); }
+.hero h1 { margin: 14px 0 10px; font-size: clamp(38px, 5vw, 58px); line-height: 1.02; letter-spacing: -.035em;
+  background: linear-gradient(100deg, var(--text) 20%, var(--primary) 70%, var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lead { font-size: 18.5px; color: var(--muted); margin: 0 0 22px; max-width: 34em; }
+.cta { display: flex; flex-wrap: wrap; gap: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.chip { font-size: 12.5px; font-weight: 650; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 70%, transparent); color: var(--muted); }
+.stats { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 32px; }
+.stat { padding: 16px 18px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid var(--line); transition: transform .2s, box-shadow .2s; }
+.stat:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+.stat b { display: block; font-size: 30px; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--text); }
+.stat span { font-size: 13px; color: var(--muted); }
+
+/* live widget */
+.live { position: relative; padding: 18px 18px 14px; border-radius: 18px; background: linear-gradient(160deg, #0f3d40, #123e42 55%, #0c2f33); color: #e6f4f1; box-shadow: 0 20px 50px rgb(18 62 66 / .35); border: 1px solid rgb(255 255 255 / .08); }
+.live-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; letter-spacing: .02em; }
+.live-head .t { margin-left: auto; font-weight: 600; opacity: .7; font-variant-numeric: tabular-nums; }
+.pulse { width: 9px; height: 9px; border-radius: 50%; background: #3ee0c1; box-shadow: 0 0 0 0 rgb(62 224 193 / .7); animation: pulse 1.8s infinite; }
+.live.off .pulse { background: #8aa; animation: none; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 10px rgb(62 224 193 / 0); } 100% { box-shadow: 0 0 0 0 rgb(62 224 193 / 0); } }
+.bars { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; align-items: end; height: 150px; margin: 16px 0 10px; }
+.bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; }
+.bar-col { width: 100%; border-radius: 8px 8px 4px 4px; background: linear-gradient(180deg, #57d6bf, #1d8f7e); height: 8%; transition: height .9s cubic-bezier(.2,.8,.2,1); position: relative; }
+.bar.reg .bar-col { background: linear-gradient(180deg, #9db8c9, #58798f); }
+.bar-val { font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.bar-id { font-size: 12px; opacity: .75; }
+.live-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; opacity: .92; }
+.live-foot button { font: inherit; font-size: 12.5px; font-weight: 700; color: #e6f4f1; background: rgb(255 255 255 / .1); border: 1px solid rgb(255 255 255 / .16); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+.live-foot button:hover { background: rgb(255 255 255 / .18); }
+.legend { display: flex; gap: 12px; font-size: 12px; opacity: .8; margin-top: 8px; }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: 0; }
+.live-msg { font-size: 13.5px; opacity: .85; margin: 14px 0 6px; }
+
+/* document */
+.doc { padding-top: 46px; scroll-margin-top: calc(var(--top) + 8px); }
+.doc + .doc { border-top: 1px solid var(--line); margin-top: 18px; }
+.crumbs { margin: 0 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.crumbs span { opacity: .5; margin: 0 4px; }
+.doc h2 { position: relative; font-size: 31px; line-height: 1.2; letter-spacing: -.02em; margin: 0 0 18px; }
+.doc h3 { position: relative; font-size: 20px; letter-spacing: -.01em; margin: 30px 0 10px; scroll-margin-top: calc(var(--top) + 16px); }
+.doc p, .doc li { max-width: 46em; }
+.doc p { margin: 0 0 14px; scroll-margin-top: calc(var(--top) + 16px); }
+.doc ul, .doc ol { padding-left: 22px; margin: 0 0 16px; }
+.doc li { margin-bottom: 8px; }
+.doc li::marker { color: var(--primary); }
+.anchor { position: absolute; left: -26px; top: 50%; transform: translateY(-50%); opacity: 0; text-decoration: none; color: var(--muted); font-weight: 500; padding: 0 6px; transition: opacity .15s; }
+h2:hover .anchor, h3:hover .anchor, .anchor:focus { opacity: 1; }
+.note { color: var(--muted); font-size: 14.5px; }
+.caption { color: var(--muted); font-size: 14.5px; margin-top: -4px !important; }
+.caption b { color: var(--text); }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
+.two > * { min-width: 0; }
+.two h3 { margin-top: 10px; }
+.fig { margin: 18px 0 14px; }
+.fig img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 12px; cursor: zoom-in; transition: transform .25s, box-shadow .25s; }
+.fig.shot img { border: 1px solid var(--line); box-shadow: var(--shadow); }
+.fig.shot img:hover { transform: translateY(-2px) scale(1.005); }
+.fig.diagram img { background: #fff; padding: 14px; border: 1px solid var(--line); }
+.table-wrap { overflow-x: auto; margin: 6px 0 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; vertical-align: top; padding: 11px 14px; border-bottom: 1px solid var(--line); }
+th { background: var(--surface-2); font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+tbody tr:hover td, tr:hover td { background: color-mix(in srgb, var(--primary-soft) 45%, transparent); }
+th[style] { width: auto !important; }
+
+/* callouts (Confluence-style panels) */
+.callout { position: relative; margin: 18px 0; padding: 14px 18px 14px 50px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent); background: var(--primary-soft); max-width: 46em; }
+.callout::before { content: attr(data-title); display: block; font-weight: 750; margin-bottom: 2px; }
+.callout::after { content: "i"; position: absolute; left: 16px; top: 15px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: italic 800 13px/1 Georgia, serif; color: #fff; background: var(--primary); }
+.callout.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.callout.warn::after { content: "!"; font-style: normal; background: var(--warn); }
+.callout.tip { background: var(--tip-soft); border-color: color-mix(in srgb, var(--tip) 35%, transparent); }
+.callout.tip::after { content: "✓"; font-style: normal; background: var(--tip); }
+
+/* code */
+.code, .pre-wrap { position: relative; margin: 14px 0 20px; border-radius: 12px; overflow: hidden; background: var(--code-bg); border: 1px solid rgb(255 255 255 / .06); box-shadow: var(--shadow); }
+.code .cap { display: flex; align-items: center; gap: 8px; padding: 9px 14px; background: var(--code-head); color: #9fb6bd; font: 12.5px ui-monospace, Consolas, monospace; border-bottom: 1px solid rgb(255 255 255 / .06); }
+.code .cap::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; box-shadow: 16px 0 #febc2e, 32px 0 #28c840; margin-right: 38px; flex: none; }
+pre { margin: 0; padding: 16px 18px; overflow-x: auto; color: var(--code-text); background: var(--code-bg); font: 13.5px/1.6 ui-monospace, "Cascadia Code", Consolas, "Courier New", monospace; tab-size: 2; }
+.doc > pre, .two pre { border-radius: 12px; }
+.copy { position: absolute; right: 10px; top: 7px; z-index: 2; font: 600 12px/1 system-ui, sans-serif; color: #cfe2e6; background: rgb(255 255 255 / .08); border: 1px solid rgb(255 255 255 / .14); border-radius: 7px; padding: 6px 9px; cursor: pointer; opacity: .85; transition: opacity .2s, background .2s; }
+.copy:hover { opacity: 1; background: rgb(255 255 255 / .16); }
+.pre-wrap .copy { top: 10px; }
+.tk-k { color: #ff9ac1; } .tk-s { color: #a5e3a0; } .tk-n { color: #f5c07a; } .tk-c { color: #6f8d96; font-style: italic; } .tk-t { color: #7fd3f0; } .tk-f { color: #c9b3ff; } .tk-p { color: #8fe0d0; }
+
+/* search palette */
+.palette { position: fixed; inset: 0; z-index: 80; display: none; align-items: flex-start; justify-content: center; padding: 10vh 16px 16px; background: rgb(8 18 22 / .45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.palette.open { display: flex; animation: fade .15s ease-out; }
+.palette-box { width: min(680px, 100%); max-height: 72vh; display: flex; flex-direction: column; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 30px 80px rgb(0 0 0 / .35); overflow: hidden; animation: pop .18s cubic-bezier(.2,.8,.2,1); }
+.palette-input { display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.palette-input svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.palette-input input { flex: 1; height: 56px; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 17px; }
+.results { list-style: none; margin: 0; padding: 8px; overflow-y: auto; }
+.results li { padding: 10px 12px; border-radius: 10px; cursor: pointer; }
+.results li[aria-selected="true"] { background: var(--primary-soft); }
+.r-title { font-weight: 700; font-size: 14.5px; }
+.r-sec { font-size: 12px; color: var(--muted); font-weight: 600; margin-left: 6px; }
+.r-snip { font-size: 13.5px; color: var(--muted); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+mark { background: color-mix(in srgb, var(--primary-2) 35%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.palette-foot { display: flex; gap: 14px; padding: 9px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.r-empty { padding: 26px; text-align: center; color: var(--muted); }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
+.flash { animation: flash 1.8s ease-out; border-radius: 8px; }
+@keyframes flash { 0%, 30% { background: color-mix(in srgb, var(--primary-2) 30%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary-2) 30%, transparent); } }
+
+/* lightbox, toast, to-top */
+.lightbox { position: fixed; inset: 0; z-index: 90; display: none; align-items: center; justify-content: center; padding: 24px; background: rgb(6 14 17 / .86); backdrop-filter: blur(6px); cursor: zoom-out; }
+.lightbox.open { display: flex; animation: fade .2s; }
+.lightbox img { max-width: 100%; max-height: 100%; border-radius: 12px; background: #fff; box-shadow: 0 30px 90px rgb(0 0 0 / .5); animation: pop .25s cubic-bezier(.2,.8,.2,1); }
+.lightbox button { position: absolute; top: 16px; right: 16px; }
+.toast { position: fixed; left: 50%; bottom: 26px; z-index: 95; transform: translate(-50%, 20px); opacity: 0; padding: 10px 16px; border-radius: 10px; background: #13262f; color: #fff; font-size: 14px; font-weight: 600; box-shadow: 0 12px 30px rgb(0 0 0 / .3); transition: opacity .2s, transform .2s; pointer-events: none; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.to-top { position: fixed; right: 22px; bottom: 22px; z-index: 40; opacity: 0; pointer-events: none; transform: translateY(10px); transition: opacity .2s, transform .2s; box-shadow: var(--shadow); }
+.to-top.show { opacity: 1; pointer-events: auto; transform: none; }
+.footer { margin-top: 56px; padding: 26px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.scrim { display: none; }
+
+/* reveal on scroll (only with JS and motion allowed) */
+@media (prefers-reduced-motion: no-preference) {
+  .js .reveal { opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .6s cubic-bezier(.2,.8,.2,1); }
+  .js .reveal.in { opacity: 1; transform: none; }
+}
+
+/* responsive */
+@media (max-width: 1240px) { .layout { grid-template-columns: 250px minmax(0, 1fr); } .toc { display: none; } }
+@media (max-width: 960px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .menu-btn { display: grid; }
+  .sidebar { position: fixed; z-index: 70; top: 0; left: 0; bottom: 0; height: 100vh; width: min(300px, 86vw); background: var(--surface); transform: translateX(-102%); transition: transform .25s cubic-bezier(.2,.8,.2,1); box-shadow: var(--shadow); }
+  body.nav-open .sidebar { transform: none; }
+  body.nav-open .scrim { display: block; position: fixed; inset: 0; z-index: 65; background: rgb(8 18 22 / .4); }
+  .content { padding: 0 20px 70px; }
+  .hero { padding: 32px 22px 26px; }
+  .hero-grid { grid-template-columns: 1fr; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .two { grid-template-columns: minmax(0, 1fr); }
+  .top-actions .hide-sm { display: none; }
+  .anchor { display: none; }
+}
+@media (max-width: 640px) {
+  .topbar { padding: 0 12px; gap: 8px; }
+  .logo small { display: none; }
+  .logo > span:last-child { display: none; }
+  .btn .full { display: none; } .btn .short { display: inline; }
+  .top-actions .btn { padding: 0 11px; }
+  .search-btn span, .search-btn kbd { display: none; }
+  .search-btn { flex: none; width: 40px; justify-content: center; padding: 0; margin-left: auto; }
+  .top-actions .btn-primary { padding: 0 12px; }
+  .doc h2 { font-size: 26px; }
+  .content { padding: 0 16px 60px; }
+}
+@media (max-width: 420px) { .logo { display: none; } .topbar { gap: 6px; } }
+@media print {
+  .topbar, .sidebar, .toc, .progress, .palette, .lightbox, .to-top, .toast, .live, .copy, .anchor, .cta, .scrim { display: none !important; }
+  .layout { display: block; } .content { padding: 0; } .js .reveal { opacity: 1 !important; transform: none !important; }
+  body { background: #fff; color: #000; font-size: 11pt; } .hero { box-shadow: none; } .doc { break-before: page; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Перейти до тексту</a>
+<div class="progress" aria-hidden="true"><span></span></div>
+
+<header class="topbar">
+  <button class="icon-btn menu-btn" type="button" aria-label="Розділи" aria-expanded="false" aria-controls="sidebar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+  <a class="logo" href="#top"><span class="logo-mark" aria-hidden="true">Q</span><span>QueueBoard<small>Документація</small></span></a>
+  <button class="search-btn" type="button" aria-haspopup="dialog" aria-label="Пошук у документації (Ctrl+K)">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <span>Пошук…</span><kbd>Ctrl K</kbd>
+  </button>
+  <div class="top-actions">
+    <a class="btn btn-gh" href="https://github.com/Krakovskyi/QueueBoard" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><span class="full">GitHub · Вихідний код</span><span class="short">GitHub</span></a>
+    <a class="btn hide-sm" href="https://github.com/Krakovskyi/QueueBoard/blob/main/docs/QueueBoard-Guide.pdf" target="_blank" rel="noopener">PDF</a>
+    <a class="btn btn-primary" href="/"><span class="full">Відкрити табло</span><span class="short">Табло</span></a>
+    <button class="icon-btn theme-btn" type="button" aria-label="Світла / темна тема">
+      <svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      <svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <nav aria-label="Розділи документації">
+<p class="nav-group">Огляд</p>
+<a class="nav-link" href="#overview">Коротко</a>
+<a class="nav-link" href="#business">1. Бізнес-процес</a>
+<a class="nav-link" href="#screens">2. Екрани</a>
+<p class="nav-group">Технічна реалізація</p>
+<a class="nav-link" href="#architecture">3. Архітектура</a>
+<a class="nav-link" href="#backend">4. Backend</a>
+<a class="nav-link" href="#frontend">5. Frontend</a>
+<a class="nav-link" href="#data">6. Дані</a>
+<a class="nav-link" href="#flow">6a. Один талон</a>
+<a class="nav-link" href="#azure">7. Azure</a>
+<p class="nav-group">Запуск і перевірки</p>
+<a class="nav-link" href="#run">8. Запуск і перевірки</a>
+<a class="nav-link" href="#next">9. Що далі</a>
+    </nav>
+    <div class="side-card">Пошук по всьому гайду: <kbd>Ctrl K</kbd> або <kbd>/</kbd>
+      <a href="https://polite-island-0c619c103.6.azurestaticapps.net" target="_blank" rel="noopener">Онлайн-демо ↗</a>
+      <a href="https://github.com/Krakovskyi/QueueBoard#readme" target="_blank" rel="noopener">README ↗</a>
+    </div>
+  </aside>
+
+  <main class="content" id="content" tabindex="-1">
+    <section class="hero" id="top">
+      <div class="hero-grid">
+        <div>
+          <span class="eyebrow"><i></i>Документація · оновлено 29.11.2026</span>
+          <h1>QueueBoard</h1>
+          <p class="lead">Електронна черга для відділення банку. Клієнт обирає послугу — сервер дає вікно і каже, скільки чекати.</p>
+          <div class="cta">
+            <a class="btn btn-primary" href="/">Відкрити табло →</a>
+            <a class="btn btn-gh" href="https://github.com/Krakovskyi/QueueBoard" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>GitHub · Вихідний код</a>
+            <a class="btn" href="#overview">Що зроблено</a>
+            <a class="btn" href="#run">Як запустити</a>
+          </div>
+          <div class="chips"><span class="chip">.NET 10 Minimal API</span><span class="chip">React 19 + TypeScript</span><span class="chip">xUnit · Playwright</span><span class="chip">Azure Free</span></div>
+        </div>
+        <div class="live off" id="live" aria-live="polite">
+          <div class="live-head"><span class="pulse" aria-hidden="true"></span>Демо зараз<span class="t" id="live-time"></span></div>
+          <div class="bars" id="live-bars" aria-hidden="true"></div>
+          <p class="live-msg" id="live-msg">Завантажуємо стан черги…</p>
+          <div class="live-foot"><span id="live-count"></span><button type="button" id="live-refresh">Оновити</button></div>
+          <div class="legend"><span><i style="background:#3cc3aa"></i>звичайні + валютні</span><span><i style="background:#7f9db1"></i>лише звичайні</span></div>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>5</b><span>вікон на табло</span></div>
+        <div class="stat"><b>2</b><span>стратегії у вкладці C</span></div>
+        <div class="stat"><b>169</b><span>xUnit-тестів</span></div>
+        <div class="stat"><b>142</b><span>браузерних тестів</span></div>
+      </div>
+    </section>
+
+<section class="doc reveal" id="overview" data-group="Огляд"><p class="crumbs">Документація <span>›</span> Огляд</p>
+<h2 id="overview-title">Коротко</h2>
+<ul>
+<li><b>Що це.</b> Електронна черга для відділення банку. Клієнт обирає послугу — звичайну або валютну — і отримує талон: номер, вікно і скільки чекати. Сервер дає лише вікно, яке обслуговує цю послугу, і враховує вже видані талони.</li>
+<li><b>Що працює.</b> Табло з 5 вікон зі смужками навантаження, видача талона з поясненням «чому це вікно», талон у PDF, журнал з експортом у CSV, «Скинути демо» і вкладка C — порівняння двох стратегій розподілу.</li>
+<li><b>Тести.</b> xUnit — 169, Playwright (браузер) — 142: 103 для застосунку і 39 для сторінки очікування. Усі проходять.</li>
+<li><b>Код.</b> <a href="https://github.com/Krakovskyi/QueueBoard">GitHub · Вихідний код</a> — README з запуском, тестами й обмеженнями. Цей гайд у застосунку відкриває кнопка «i» біля годинника; PDF-версія — у <code>docs/</code>.</li>
+<li><b>Онлайн-демо.</b> <a href="https://polite-island-0c619c103.6.azurestaticapps.net">https://polite-island-0c619c103.6.azurestaticapps.net</a> (сторінка очікування, будить застосунок) або напряму <a href="https://queueboard-demo.azurewebsites.net">https://queueboard-demo.azurewebsites.net</a>. Тариф безкоштовний: після простою перше відкриття буває повільним; демо спільне для всіх.</li>
+<li><b>Не робили.</b> Напрями D (вікно недоступне) і E (ненадійний прогноз). F і G — короткі відповіді в README, без коду.</li>
+</ul>
+<h3 id="overview-1">Швидкий старт</h3>
+<pre>git clone https://github.com/Krakovskyi/QueueBoard.git
+cd QueueBoard
+npm ci --prefix QueueBoard.Web
+npm run build --prefix QueueBoard.Web
+dotnet run --project QueueBoard.Api      # http://localhost:5080</pre>
+<p>У Visual Studio простіше: відкрити <code>QueueBoard.sln</code> і натиснути F5 — UI збереться сам при першому запуску (потрібні .NET 10 SDK і Node.js). Деталі — у розділі 8.</p>
+<h3 id="overview-2">Що вимагало завдання, а що вирішили ми</h3>
+<div class="table-wrap"><table>
+<tr><th style="width:24%">Що</th><th>Зміст</th></tr>
+<tr><td>Вимоги завдання</td><td>React: 5 вікон, вибір послуги, кнопка видачі. .NET API створює талон і призначає лише придатне вікно; дані можна тримати в пам'яті. На екрані — номер, вікно, орієнтовне очікування; наступний талон враховує попередній. Хоча б один автотест на змістовне правило. Додатковий напрям — C: порівняти дві стратегії і показати, що менше середнє може погіршити очікування валютних клієнтів.</td></tr>
+<tr><td>Рішення проєкту (запропонував AI, прийнято під час узгодження)</td><td>Час симуляції стоїть на 09:00. На табло — стратегія B «найраніше придатне вікно», при рівності — менший номер. «Очікування» — прогноз до початку обслуговування. Ліміт — 200 талонів. Журнал і «Скинути демо».</td></tr>
+<tr><td>Рішення кандидата</td><td>Назва QueueBoard і публічний репозиторій; синтетична мітка першого талона <code>CLienofBank1</code>; запуск після клонування без ручного налаштування; README і гайд зі схемами; Azure з мінімальними витратами і сторінкою очікування; незалежна перевірка в браузері з виправленням дефектів.</td></tr>
+<tr><td>Поза завданням</td><td>Набір браузерних тестів Playwright, цей гайд (HTML і PDF), розміщення в Azure, талон у PDF, експорт журналу в CSV, смужки навантаження і пояснення вибору вікна.</td></tr>
+</table></div>
+<h3 id="overview-3">Вихідні дані із завдання</h3>
+<div class="table-wrap"><table>
+<tr><th>Вікно</th><th>Послуги</th><th>Поточна операція триває ще</th></tr>
+<tr><td>01</td><td>звичайні + валютні</td><td>2 хв</td></tr>
+<tr><td>02</td><td>лише звичайні</td><td>4 хв</td></tr>
+<tr><td>03</td><td>лише звичайні</td><td>5 хв</td></tr>
+<tr><td>04</td><td>звичайні + валютні</td><td>6 хв</td></tr>
+<tr><td>05</td><td>лише звичайні</td><td>7 хв</td></tr>
+</table></div>
+<p>Звичайна операція триває близько 3 хв, валютна — 5 хв. 12 клієнтів із завдання (8 звичайних, 4 валютні) використовуються лише у вкладці C; на табло талони видаються вручну.</p>
+</section>
+<section class="doc reveal" id="business" data-group="Огляд"><p class="crumbs">Документація <span>›</span> Огляд</p>
+<h2 id="business-title">1. Бізнес-процес</h2>
+<figure class="fig diagram"><img src="img/business-318cc8e04d.webp" width="1600" height="739" alt="Схема бізнес-процесу видачі талона" loading="lazy" decoding="async"></figure>
+<p><b>Як це працює.</b> Клієнт бачить 5 вікон і їхнє навантаження, обирає послугу і натискає «Видати талон». Сервер перевіряє запит і ліміт, бере придатні вікна (валюта — лише 01 і 04, звичайна — усі п'ять) і обирає те, що звільниться найраніше; при рівності — з меншим номером. Очікування талона — це навантаження вікна <i>до</i> видачі. Після видачі навантаження вікна росте на 3 або 5 хв. На екрані — талон, оновлені вікна і журнал.</p>
+<div class="callout warn" data-title="Чого демо не моделює">Час не йде: операції не завершуються, клієнтів не викликають, черга не зменшується. Усі хвилини — прогноз за фіксованими оцінками, не гарантія. Черга одна на всіх відвідувачів, скинути її може будь-хто; після перезапуску процесу дані зникають.</div>
+<div class="callout info" data-title="Якщо відповідь не прийшла">Через 30 с без відповіді інтерфейс не знає, чи талон створено. Він пише «Результат видачі невідомий», не повторює запит сам і лише оновлює журнал. Нова видача — окрема дія користувача, щоб не отримати два талони.</div>
+</section>
+<section class="doc reveal" id="screens" data-group="Огляд"><p class="crumbs">Документація <span>›</span> Огляд</p>
+<h2 id="screens-title">2. Екрани застосунку</h2>
+<figure class="fig shot"><img src="img/start-bc20236e85.webp" width="1440" height="920" alt="Табло після скидання" loading="lazy" decoding="async"></figure>
+<p class="caption"><b>Старт.</b> Табло після скидання: 5 вікон із сервера, залишки 2/4/5/6/7 хв, талонів немає. За замовчуванням обрано валютну операцію, тому вікна 01 і 04 позначено як придатні.</p>
+<figure class="fig shot"><img src="img/b001-edfbf456d8.webp" width="1440" height="866" alt="Перший валютний талон B-001" loading="lazy" decoding="async"></figure>
+<p class="caption"><b>Перший валютний талон.</b> «Видати талон» → B-001, вікно 01, чекати 2 хв, початок 09:02. Навантаження 01 стало 7 хв, у черзі 1. Картка одразу пояснює вибір («Чому вікно № 01?»): правило, розрахунок початку і що тепер вікно 01 зайняте на 7 хв для наступного клієнта; кнопка «Завантажити талон (PDF)». У журналі — синтетична мітка <code>B-001 · CLienofBank1 (демо)</code>.</p>
+
+<div class="two">
+<div><figure class="fig shot"><img src="img/ticket-17e7a3ab3c.webp" width="538" height="758" alt="Талон B-001 у PDF" loading="lazy" decoding="async"></figure></div>
+<div><p class="caption"><b>Талон у PDF.</b> Справжній PDF (A6), який збирає браузер з підтвердженої відповіді сервера: номер, послуга, вікно, очікування, початок, статус і застереження, що це прогноз. Повторне завантаження не видає новий талон. Текст можна виділити й знайти пошуком.</p>
+<p class="caption"><b>Журнал у CSV.</b> Кнопка «Експорт журналу (CSV)» зберігає підтверджений журнал: UTF-8, роздільник «;» (Excel в українській локалі), колонки талон, мітка, послуга, вікно, очікування, початок, статус. Запитів до сервера немає.</p></div>
+</div>
+<figure class="fig shot"><img src="img/b002-2f12d85626.webp" width="1440" height="1110" alt="Другий валютний талон B-002" loading="lazy" decoding="async"></figure>
+<p class="caption"><b>Другий валютний талон.</b> Ще раз «Видати талон» → B-002 іде у вікно 04 (6 хв менше, ніж 7 у 01), початок 09:06. Навантаження 01/04 = 7/11 хв. Перший талон не змінився: нова видача врахувала попередню. Смужка під хвилинами — навантаження відносно найзавантаженішого вікна; бірюзова — вікно придатне для обраної послуги.</p>
+<figure class="fig shot"><img src="img/comp-b4122278f0.webp" width="1440" height="1000" alt="Вкладка порівняння стратегій C" loading="lazy" decoding="async"></figure>
+<p class="caption"><b>Порівняння стратегій (C).</b> Сервер рахує 12 клієнтів у порядку R R R R F R R F R R F F для стратегій A і B. B зменшує загальне середнє (7:20 → 7:10), але валютні клієнти чекають довше: середнє 6:30 → 9:30, максимум 11:00 → 13:00. Для іншого порядку висновок інший — це приклад, а не правило.</p>
+</section>
+<section class="doc reveal" id="architecture" data-group="Технічна реалізація"><p class="crumbs">Документація <span>›</span> Технічна реалізація</p>
+
+<h2 id="architecture-title">3. Архітектура</h2>
+<figure class="fig diagram"><img src="img/arch-08b9ff8c63.webp" width="1600" height="1668" alt="Архітектура: React, HTTP, Minimal API, домен" loading="lazy" decoding="async" style="max-width:64%"></figure>
+<p><b>Один процес, одна адреса.</b> <code>QueueBoard.Api</code> — ASP.NET Core Minimal API на .NET 10. Він віддає зібраний React із <code>wwwroot</code> і обробляє <code>/api/*</code>. Браузер ходить в API відносними шляхами, тому CORS і окремий сервер для фронтенду не потрібні.</p>
+<p><b>Шари.</b> <code>Program.cs</code> лише перекладає HTTP у виклики домену і назад. Логіка — у <code>Domain/</code>: <code>QueueService</code> тримає стан і по черзі застосовує зміни, <code>Allocator</code> обирає вікно, <code>AllocationPolicy</code> задає, які вікна придатні для стратегій A і B, <code>StrategyComparison</code> — чиста функція для вкладки C.</p>
+<p><b>Чому так.</b> Потрібна одна черга в пам'яті — без збереження, входу і інтеграцій. Репозиторій, шина повідомлень чи окремий фронтенд-хостинг не додали б поведінки, лише місця для помилок. Межа між HTTP і доменом дає тестувати правила і напряму, і через справжні HTTP-запити.</p>
+<div class="table-wrap"><table>
+<tr><th>Папка / файл</th><th>За що відповідає</th></tr>
+<tr><td><code>QueueBoard.Api/Program.cs</code></td><td>Точка входу: DI, статичні файли без SPA-fallback, маршрути <code>/api/queue</code>, <code>/api/tickets</code>, <code>/api/demo/reset</code>, <code>/api/comparison</code>, <code>/healthz</code></td></tr>
+<tr><td><code>QueueBoard.Api/Domain/</code></td><td><code>QueueService</code>, <code>Allocator</code>, <code>AllocationState</code>, <code>AllocationPolicy</code>, <code>WindowConfiguration</code>, <code>StrategyComparison</code>, <code>SimulationClock</code>, записи моделі</td></tr>
+<tr><td><code>QueueBoard.Api/Http/</code></td><td><code>TicketRequestParser</code> (читання тіла з лімітом і валідація), DTO відповідей і коди помилок</td></tr>
+<tr><td><code>QueueBoard.Web/src/</code></td><td><code>main.tsx</code> → <code>App.tsx</code> (хеш-маршрути); <code>components/Board.tsx</code>, <code>Comparison.tsx</code>, <code>Header.tsx</code>, <code>ActionButton.tsx</code>; стан — <code>useQueueBoard.ts</code>; HTTP — <code>api.ts</code>; форматування — <code>format.ts</code>, <code>labels.ts</code></td></tr>
+<tr><td><code>QueueBoard.Web/src/ticketPdf.ts</code>, <code>download.ts</code></td><td>Талон у PDF (власний мінімальний PDF-запис із вбудованим шрифтом Noto Sans, ліцензія OFL; завантажується лише після кліку) і експорт журналу в CSV. Обидва працюють з уже підтвердженими даними, без запитів до API</td></tr>
+<tr><td><code>QueueBoard.Web/public/guide/</code></td><td>Цей гайд у HTML. Vite копіює його в <code>wwwroot/guide</code>, застосунок віддає за адресою <code>/guide/</code></td></tr>
+<tr><td><code>QueueBoard.Api/QueueBoard.Api.csproj</code></td><td>Лише у Visual Studio: перед збиранням API виконує <code>npm ci</code> (якщо треба) і <code>npm run build</code> для React, щоб F5 зі свіжого клону одразу відкривав робочий UI. CLI, тести, публікація і E2E цього не роблять</td></tr>
+<tr><td><code>QueueBoard.Tests/</code>, <code>QueueBoard.E2E/</code></td><td>xUnit: <code>Domain/*</code> — правила напряму, <code>Http/*</code> — справжні запити через <code>WebApplicationFactory&lt;Program&gt;</code>. Playwright: Chromium проти Release-збірки в режимі Production</td></tr>
+</table></div>
+</section>
+<section class="doc reveal" id="backend" data-group="Технічна реалізація"><p class="crumbs">Документація <span>›</span> Технічна реалізація</p>
+<h2 id="backend-title">4. Backend: видача талона</h2>
+<p><b>Маршрут.</b> <code>MapPost("/api/tickets")</code> у <code>Program.cs</code> читає тіло (<code>TicketRequestParser.ReadBodyAsync</code>; більше 4096 байт — 413) і перевіряє його (<code>TryParse</code>; помилка — 400). Далі викликає <code>QueueService.Issue</code> і перетворює результат на HTTP-відповідь. Якщо відмова — стан не змінюється.</p>
+<div class="code"><div class="cap">QueueBoard.Api/Program.cs, рядки 93–102</div><pre>return queue.Issue(serviceType) switch
+{
+    TicketIssued issued =&gt; Results.Json(
+        new IssueTicketResponse(issued.Ticket, issued.Queue),
+        statusCode: StatusCodes.Status201Created),
+    TicketRejected rejected =&gt; Results.Json(
+        ApiErrors.For(rejected.Error),
+        statusCode: StatusCodes.Status409Conflict),
+    _ =&gt; throw new InvalidOperationException(&quot;Unknown issue outcome.&quot;),
+};</pre></div>
+<p><b>Валідація.</b> <code>TryParse</code> приймає лише JSON-об'єкт, де <code>serviceType</code> є рівно один раз і дорівнює <code>"Regular"</code> або <code>"Currency"</code> (з урахуванням регістру). Дублікат ключа, інший регістр, число чи <code>null</code> — 400 <code>invalid_service_type</code>; не JSON або не об'єкт — 400 <code>malformed_request</code>.</p>
+<div class="code"><div class="cap">QueueBoard.Api/Http/TicketRequestParser.cs, рядки 89–104</div><pre>JsonElement? value = null;
+var occurrences = 0;
+foreach (var property in document.RootElement.EnumerateObject())
+{
+    if (property.NameEquals(ServiceTypeProperty))
+    {
+        occurrences++;
+        value = property.Value;
+    }
+}
+
+if (occurrences != 1 || value is not { ValueKind: JsonValueKind.String } text)
+{
+    error = ApiErrors.InvalidServiceType;
+    return false;
+}</pre></div>
+<p><b>Атомарна видача.</b> Усе, що змінює чергу, іде під одним блокуванням <code>_gate</code>: ліміт, вибір вікна, номер, запис талона, нове навантаження і копія стану для відповіді. Два одночасні запити не отримають однаковий номер і не «пропустять» один одного.</p>
+<div class="code"><div class="cap">QueueBoard.Api/Domain/QueueService.cs, рядки 49–69</div><pre>lock (_gate)
+{
+    if (_tickets.Count &gt;= Capacity)
+    {
+        return new TicketRejected(IssueError.DemoLimitReached);
+    }
+
+    if (!_state.TryAllocate(serviceType, AllocationPolicy.StrategyB, out var allocation))
+    {
+        return new TicketRejected(IssueError.NoEligibleWindow);
+    }
+
+    var ticket = new Ticket(
+        FormatNumber(_tickets.Count + 1),
+        serviceType,
+        allocation.Window.Id,
+        allocation.WaitMinutes,
+        SimulationClock.FormatAfter(allocation.WaitMinutes),
+        TicketStatus.Waiting);
+    _tickets.Add(ticket);
+    return new TicketIssued(ticket, CreateSnapshot());</pre></div>
+
+<p><b>Вибір вікна.</b> Один алгоритм і для табло, і для порівняння: серед придатних вікон — найменше навантаження, при рівності — менший номер (<code>NumericId</code>).</p>
+<div class="code"><div class="cap">QueueBoard.Api/Domain/Allocator.cs, рядки 26–42</div><pre>var best = -1;
+for (var i = 0; i &lt; windows.Count; i++)
+{
+    if (!policy.IsEligible(windows[i], serviceType))
+    {
+        continue;
+    }
+
+    if (best &lt; 0
+        || loads[i] &lt; loads[best]
+        || (loads[i] == loads[best] &amp;&amp; windows[i].NumericId &lt; windows[best].NumericId))
+    {
+        best = i;
+    }
+}
+
+return best;</pre></div>
+<p><b>Спершу очікування, потім додавання.</b> <code>AllocationState.TryAllocate</code> запам'ятовує поточне навантаження як очікування і лише потім додає тривалість операції (3 або 5 хв). Тому власна тривалість талона в його очікування не входить.</p>
+<div class="code"><div class="cap">QueueBoard.Api/Domain/Allocator.cs, рядки 71–85</div><pre>public bool TryAllocate(ServiceType serviceType, AllocationPolicy policy, out Allocation allocation)
+{
+    var duration = ServiceDurations.MinutesFor(serviceType);
+    var index = Allocator.SelectWindow(_windows, _loads, serviceType, policy);
+    if (index &lt; 0)
+    {
+        allocation = default;
+        return false;
+    }
+
+    var wait = _loads[index];
+    _loads[index] = checked(wait + duration);
+    _waitingCounts[index]++;
+    allocation = new Allocation(_windows[index], wait);
+    return true;</pre></div>
+<p><b>Стратегії A і B.</b> Табло завжди працює за B. A потрібна лише для порівняння: вона залишає вікна 01/04 для валюти.</p>
+<div class="code"><div class="cap">QueueBoard.Api/Domain/AllocationPolicy.cs, рядки 18–26</div><pre>public static AllocationPolicy StrategyB { get; } = new(&quot;B&quot;, static (window, serviceType) =&gt; window.Supports(serviceType));
+
+/// &lt;summary&gt;
+/// Strategy A (comparison only): currency clients go to currency windows; regular clients only to windows
+/// that do not support currency, so currency windows stay reserved.
+/// &lt;/summary&gt;
+public static AllocationPolicy StrategyA { get; } = new(&quot;A&quot;, static (window, serviceType) =&gt; serviceType == ServiceType.Currency
+    ? window.Supports(ServiceType.Currency)
+    : window.Supports(serviceType) &amp;&amp; !window.Supports(ServiceType.Currency));</pre></div>
+<p><b>Скидання</b> під тим самим блокуванням очищає журнал, повертає початкові залишки, починає нумерацію з B-001 і створює новий <code>demoSessionId</code> — так інтерфейс бачить, що демо скинули.</p>
+<div class="code"><div class="cap">QueueBoard.Api/Domain/QueueService.cs, рядки 77–86</div><pre>public QueueSnapshot Reset()
+{
+    lock (_gate)
+    {
+        _tickets.Clear();
+        _state = new AllocationState(_configuration);
+        _demoSessionId = NewDemoSessionId(_demoSessionId);
+        return CreateSnapshot();
+    }
+}</pre></div>
+</section>
+<section class="doc reveal" id="frontend" data-group="Технічна реалізація"><p class="crumbs">Документація <span>›</span> Технічна реалізація</p>
+<h2 id="frontend-title">5. Frontend: стан і екран</h2>
+<p><b>Структура.</b> <code>App.tsx</code> перемикає вкладки за хешем (<code>#/</code> і <code>#/comparison</code>), тому F5 і «назад/вперед» працюють без серверних маршрутів. <code>Board.tsx</code> малює вікна, форму, картку талона і журнал; усі числа — зі знімка сервера. Стан і запити — у хуку <code>useQueueBoard.ts</code>, HTTP — у <code>api.ts</code>. <code>Comparison.tsx</code> при кожному відкритті робить свіжий <code>GET /api/comparison</code> і лише форматує числа. Вікно й очікування інтерфейс не рахує. Кнопка «i» у <code>Header.tsx</code> відкриває цей гайд (<code>/guide/</code>) у новій вкладці.</p>
+<p><b>Підказки на табло.</b> Смужка у картці вікна — <code>nextAvailableWaitMinutes</code> відносно найбільшого значення серед вікон (числа хвилин лишаються видимими; це не «відсоток завантаження»). Блок «Чому вікно…?» у картці талона відкритий одразу і пояснює правило лише через підтверджені дані: придатні вікна з конфігурації, призначене вікно і очікування з відповіді, а також поточне навантаження цього вікна — стільки чекатиме наступний клієнт. Чужі навантаження до видачі він не вигадує.</p>
+<p><b>PDF і CSV.</b> <code>TicketPdfButton</code> завантажує модуль <code>ticketPdf.ts</code> лише після кліку і будує PDF з <code>personal.ticket</code> — того самого об'єкта з відповіді 201. Кнопка є тільки в картці підтвердженого талона поточної сесії; після скидання або для невідомого результату її немає. <code>journalCsv</code> у <code>download.ts</code> бере журнал з останнього підтвердженого знімка, екранує значення і нейтралізує формули (<code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>).</p>
+<p><b>Захист від подвійної видачі.</b> Поки запит триває, прапорець <code>mutationInFlight</code> відкидає повторний клік або Enter ще до перемальовування. Кнопки лишаються у фокусі: <code>ActionButton</code> використовує <code>aria-disabled</code>, а не <code>disabled</code>.</p>
+<div class="code"><div class="cap">QueueBoard.Web/src/useQueueBoard.ts, рядки 150–156</div><pre>const issue = useCallback(
+  (service: ServiceType) =&gt; {
+    if (mutationInFlight.current || snapshotRef.current === null) return
+    mutationInFlight.current = true
+    const seq = ++requestSeq.current
+    setBusy(&#x27;issue&#x27;)
+    setIssueState({ kind: &#x27;pending&#x27; })</pre></div>
+<p><b>Розбір відповіді.</b> <code>issueTicket</code> у <code>api.ts</code> надсилає <code>POST /api/tickets</code> з тайм-аутом 30 с (<code>AbortController</code>) і перевіряє форму JSON. 201 з правильним тілом — успіх; 4xx — відмова з текстом сервера; тайм-аут, обрив, 5xx або дивна відповідь — «невідомо».</p>
+<div class="code"><div class="cap">QueueBoard.Web/src/api.ts, рядки 308–325</div><pre>if (outcome.kind === &#x27;timeout&#x27;) return { kind: &#x27;unknown&#x27;, reason: &#x27;timeout&#x27; }
+if (outcome.kind !== &#x27;response&#x27;) return { kind: &#x27;unknown&#x27;, reason: &#x27;network&#x27; }
+
+if (outcome.status === 201) {
+  const body = outcome.body
+  if (isObject(body) &amp;&amp; isTicket(body.ticket) &amp;&amp; isQueueSnapshot(body.queue)) {
+    return { kind: &#x27;success&#x27;, ticket: body.ticket, queue: body.queue }
+  }
+  return { kind: &#x27;unknown&#x27;, reason: &#x27;invalid-response&#x27; }
+}
+
+if (outcome.status &gt;= 400 &amp;&amp; outcome.status &lt; 500) {
+  const error = readErrorBody(outcome.body)
+  const message =
+    error.code === &#x27;demo_limit_reached&#x27;
+      ? DEMO_LIMIT_MESSAGE
+      : (error.message ?? fallbackRejectMessage(outcome.status))
+  return { kind: &#x27;rejected&#x27;, status: outcome.status, code: error.code, message }</pre></div>
+<p><b>Невідомий результат</b> — без повторного POST, лише одне читання черги:</p>
+<div class="code"><div class="cap">QueueBoard.Web/src/useQueueBoard.ts, рядки 180–189</div><pre>case &#x27;unknown&#x27;: {
+  // Never retry the POST. One read-only GET shows the shared state,
+  // which does not prove which request changed it.
+  setOutcomeUncertain(true)
+  setIssueState({ kind: &#x27;unknown&#x27;, reason: result.reason, refresh: &#x27;pending&#x27; })
+  const ok = await runRefresh(&#x27;follow-up&#x27;)
+  setIssueState((prev) =&gt;
+    prev.kind === &#x27;unknown&#x27; ? { ...prev, refresh: ok ? &#x27;done&#x27; : &#x27;failed&#x27; } : prev,
+  )
+  return</pre></div>
+<div class="table-wrap"><table>
+<tr><th>Подія</th><th>Що на екрані</th></tr>
+<tr><td>Завантаження / помилка GET</td><td>До першого знімка видача і скидання недоступні. При помилці — повідомлення і «Спробувати ще раз»; останній підтверджений знімок лишається з позначкою.</td></tr>
+<tr><td>201 / 400 / 409 / 413</td><td>201: картка з <code>response.ticket</code>, вікна і журнал з <code>response.queue</code>, оголошення в <code>aria-live</code>. Відмова: текст сервера (для ліміту — «Демо заповнене. Скиньте демо.»), локального талона немає.</td></tr>
+<tr><td>Невідомо</td><td>«Результат видачі невідомий», оновлений журнал без слів «ваш талон», кнопка «Видати новий талон».</td></tr>
+<tr><td>Демо скинув хтось інший</td><td>Після «Оновити» <code>demoSessionId</code> інший — картка пише «Демо скинуто», навіть якщо новий B-001 збігається з вашим.</td></tr>
+</table></div>
+</section>
+<section class="doc reveal" id="data" data-group="Технічна реалізація"><p class="crumbs">Документація <span>›</span> Технічна реалізація</p>
+<h2 id="data-title">6. Дані: що зберігається і де</h2>
+<div class="table-wrap"><table>
+<tr><th>Запис / клас (QueueBoard.Api/Domain)</th><th>Ключові поля</th><th>Роль</th></tr>
+<tr><td><code>WindowDefinition</code>, <code>WindowConfiguration</code></td><td><code>Id</code> ("01"), <code>NumericId</code>, <code>ServiceTypes</code>, <code>InitialRemainingMinutes</code></td><td>Незмінний опис 5 вікон; синглтон у DI (у тестах підміняється)</td></tr>
+<tr><td><code>AllocationState</code></td><td>масиви навантаження і кількості талонів по вікнах</td><td>Робоча копія: для табло — всередині <code>QueueService</code>, для порівняння — нова на кожен розрахунок</td></tr>
+<tr><td><code>Ticket</code></td><td><code>Number</code>, <code>ServiceType</code>, <code>WindowId</code>, <code>EstimatedWaitMinutes</code>, <code>EstimatedStartAt</code>, <code>Status</code></td><td>Виданий талон; після видачі не змінюється</td></tr>
+<tr><td><code>WindowState</code></td><td><code>CurrentOperationRemainingMinutes</code>, <code>NextAvailableWaitMinutes</code>, <code>WaitingTicketCount</code></td><td>Стан вікна в знімку: поточна операція окремо від повного навантаження</td></tr>
+<tr><td><code>QueueSnapshot</code></td><td><code>Now</code>, <code>DemoSessionId</code>, <code>Windows</code>, <code>Tickets</code></td><td>Незмінна копія черги (<code>ImmutableArray</code>), яку бачить клієнт</td></tr>
+</table></div>
+<p><b>Де живе стан.</b> Один <code>QueueService</code> (синглтон) у пам'яті процесу тримає <code>AllocationState</code>, список талонів і <code>demoSessionId</code>. Змінюють його лише <code>Issue</code> і <code>Reset</code>, обидва під <code>_gate</code>. <code>GetSnapshot</code> під тим самим блокуванням повертає копію, а не живі дані. Талон пов'язаний з вікном через <code>WindowId</code>; навантаження вікна = початковий залишок + тривалості його талонів.</p>
+<p><b>Скидання і перезапуск.</b> «Скинути демо» повертає початкові залишки, порожній журнал, нумерацію з B-001 і новий <code>demoSessionId</code>. Перезапуск процесу (наприклад, коли безкоштовний хостинг вивантажує застосунок) дає той самий початковий стан, старі талони зникають.</p>
+<div class="callout tip" data-title="Чому без бази даних">Завдання дозволяє чергу в пам'яті, а в демо немає справжніх клієнтів, акаунтів чи грошей. База додала б встановлення і налаштування, але не нову поведінку. SQL-схеми немає; це не банківські записи.</div>
+<p><b>Що було б у продакшені.</b> Талони і події — у базі з транзакцією на видачу, щоб кілька серверів бачили одну чергу. Справжній час і завершення операцій, відділення, вхід для персоналу, журнал подій для метрик пілоту (відповідь F у README) і ключ ідемпотентності, щоб безпечно повторити видачу після невідомого результату.</p>
+<h3 id="data-1">Як тести доводять правила</h3>
+<div class="table-wrap"><table>
+<tr><th>Правило</th><th>Тест (QueueBoard.Tests)</th></tr>
+<tr><td>Перший валютний → 01 / 2 хв / 09:02; два і чотири валютні 01/2, 04/6, 01/7, 04/11; 12 клієнтів дають усі пари стратегії B</td><td><code>Domain/LiveAllocationTests.cs</code> (T02, T03, T03b, T04) + HTTP у <code>Http/TicketsApiTests.cs</code></td></tr>
+<tr><td>Некоректні тіла, 413, ліміт 200 і 409 на 201-й, 409 без придатного вікна (підмінена конфігурація), стан без змін при відмові</td><td><code>Domain/QueueLimitsAndResetTests.cs</code>, <code>Http/TicketsApiTests.cs</code>, <code>Http/TicketRequestParserTests.cs</code> (T05)</td></tr>
+<tr><td>50 одночасних запитів: B-001…B-050 без пропусків, ті самі призначення при послідовному повторі; 50 валютних → 127/131</td><td><code>Domain/ConcurrencyTests.cs</code>, <code>Http/HttpConcurrencyTests.cs</code> (T06)</td></tr>
+<tr><td>Скидання; <code>demoSessionId</code> змінюється лише при скиданні</td><td><code>QueueLimitsAndResetTests.cs</code> (T07), <code>DemoSessionTests.cs</code>, <code>DemoSessionApiTests.cs</code></td></tr>
+<tr><td>Порівняння: 24 призначення і всі підсумки для двох порядків; жива черга не змінюється</td><td><code>Domain/StrategyComparisonTests.cs</code>, <code>Http/ComparisonAndHealthApiTests.cs</code> (T08)</td></tr>
+</table></div>
+</section>
+<section class="doc reveal" id="flow" data-group="Технічна реалізація"><p class="crumbs">Документація <span>›</span> Технічна реалізація</p>
+<h2 id="flow-title">6a. Один талон від кліку до екрана</h2>
+<figure class="fig diagram"><img src="img/seq-090a07f736.webp" width="1600" height="1067" alt="Послідовність: один талон від кліку до екрана" loading="lazy" decoding="async"></figure>
+<div class="two">
+<div><h3 id="flow-1">Запит</h3><pre>POST /api/tickets
+Content-Type: application/json
+
+{"serviceType":"Currency"}</pre>
+<h3 id="flow-2">Відповідь 201: ticket</h3><pre>{
+  &quot;number&quot;: &quot;B-001&quot;,
+  &quot;serviceType&quot;: &quot;Currency&quot;,
+  &quot;windowId&quot;: &quot;01&quot;,
+  &quot;estimatedWaitMinutes&quot;: 2,
+  &quot;estimatedStartAt&quot;: &quot;09:02&quot;,
+  &quot;status&quot;: &quot;Waiting&quot;
+}</pre></div>
+<div><h3 id="flow-3">Відповідь: queue (скорочено)</h3><pre>{
+  &quot;now&quot;: &quot;09:00&quot;,
+  &quot;demoSessionId&quot;: &quot;2f7e66acf5bb141b&quot;,
+  &quot;windows&quot;: [
+    {
+      &quot;id&quot;: &quot;01&quot;,
+      &quot;serviceTypes&quot;: [
+        &quot;Regular&quot;,
+        &quot;Currency&quot;
+      ],
+      &quot;currentOperationRemainingMinutes&quot;: 2,
+      &quot;nextAvailableWaitMinutes&quot;: 7,
+      &quot;waitingTicketCount&quot;: 1
+    },
+    … ще 4 вікна без змін
+    (02: 4, 03: 5, 04: 6, 05: 7 хв)
+  ],
+  &quot;tickets&quot;: [ …B-001 — той самий
+               об&#x27;єкт, що й ticket… ]
+}</pre>
+<p class="note">Знято з Release-збірки коду <code>чернетка</code> одразу після скидання. <code>demoSessionId</code> випадковий і при кожному скиданні інший.</p></div>
+</div>
+<p><b>Арифметика.</b> Валюту обслуговують 01 (навантаження 2 хв) і 04 (6 хв); менше — у 01. Очікування = 2 хв, отже початок = 09:00 + 2 = 09:02. Після видачі навантаження 01 = 2 + 5 = 7 хв. Наступний валютний талон порівняє 7 (01) і 6 (04) і піде в 04 з очікуванням 6 хв (09:06); тоді 04 = 11 хв. Годинник симуляції не пов'язаний з реальним часом: 09:02 — це «через 2 хвилини моделі від 09:00», а не час на сервері.</p>
+<p class="note">Де в коді: <code>QueueBoard.Web/src/components/Board.tsx</code> (форма і картка), <code>useQueueBoard.ts</code> → <code>issue</code>, <code>api.ts</code> → <code>issueTicket</code>, <code>QueueBoard.Api/Program.cs</code> → <code>MapPost("/api/tickets")</code>, <code>Http/TicketRequestParser.cs</code> → <code>ReadBodyAsync</code>, <code>TryParse</code>, <code>Domain/QueueService.cs</code> → <code>Issue</code>, <code>Domain/Allocator.cs</code> → <code>SelectWindow</code>, <code>AllocationState.TryAllocate</code>, <code>Domain/SimulationClock.cs</code> → <code>FormatAfter</code>.</p>
+</section>
+<section class="doc reveal" id="azure" data-group="Технічна реалізація"><p class="crumbs">Документація <span>›</span> Технічна реалізація</p>
+<h2 id="azure-title">7. Azure: як розгорнуто онлайн-демо</h2>
+<figure class="fig diagram"><img src="img/azure-c0d649cd52.webp" width="1600" height="382" alt="Розгортання в Azure: сторінка очікування і застосунок" loading="lazy" decoding="async" style="max-width:85%"></figure>
+<div class="table-wrap"><table>
+<tr><th>Ресурс</th><th>Тариф і налаштування (прочитано з Azure після створення)</th><th>Адреса</th></tr>
+<tr><td>App Service <code>queueboard-demo</code> (план <code>plan-queueboard-f1</code>)</td><td>App Service plan F1 (Free), Linux; рантайм DOTNETCORE 10.0; запуск <code>dotnet QueueBoard.Api.dll</code>; Always On вимкнено; Health Check не налаштовано; лише HTTPS; один екземпляр</td><td><a href="https://queueboard-demo.azurewebsites.net">https://queueboard-demo.azurewebsites.net</a></td></tr>
+<tr><td>Static Web Apps <code>swa-queueboard-standby</code></td><td>Static Web Apps Free; без підключеного репозиторію; лише статична сторінка</td><td><a href="https://polite-island-0c619c103.6.azurestaticapps.net">https://polite-island-0c619c103.6.azurestaticapps.net</a></td></tr>
+</table></div>
+<p><b>Як працює візит.</b> Сторінка очікування — статичний HTML (<code>docs/standby/index.html</code>) на Static Web Apps; вона відкривається, навіть коли застосунок вивантажено. Коли сторінка видима, вона один раз надсилає <code>GET /healthz</code> (<code>no-store</code>, без cookies) і чекає відповіді до 60 с — це межа лише цієї перевірки, а не час запуску. На <code>{"ready":true,…}</code> пише «Демо готове.» і пропонує «Відкрити QueueBoard». Відкрили у фоновій вкладці — запит піде, коли вкладку відкриють. Сховали вкладку під час перевірки — запит скасовано, повтор лише кнопкою. Пряме посилання працює і без JavaScript.</p>
+<p><b>Запуск і дані.</b> App Service запускає <code>dotnet QueueBoard.Api.dll</code> з того самого Release-пакета, що перевірявся локально: React і API — один процес, одна адреса. Стан лише в пам'яті; після перезапуску — початковий стан (<code>generation</code> у <code>/healthz</code> новий для кожного процесу).</p>
+<p><b>CORS.</b> Платформний CORS порожній. Заголовок <code>Access-Control-Allow-Origin</code> має лише <code>/healthz</code> і лише для адреси сторінки очікування (налаштування <code>Standby__Origin</code>); <code>/api/*</code> — тільки той самий origin. Демо публічне і синтетичне, CORS тут не захищає дані.</p>
+<p><b>Сон і витрати.</b> Always On вимкнено, Health Check не налаштовано, моніторингу і зовнішніх «пінгів» немає; сторінка очікування робить один запит на візит. За документацією Azure застосунок без запитів може бути вивантажений приблизно через 20 хв, а наступний запит запускає його знову; гарантій платформа не дає. Обидва ресурси на безкоштовних тарифах (F1 Linux у West Europe — 0 за годину за публічним прайсом, Static Web Apps Free не тарифікується). У F1 є денна квота процесорного часу (60 хв): після неї можливі тимчасові помилки. SLA немає.</p>
+<h3 id="azure-1">Що перевірено і що ні</h3>
+<ul>
+<li><b>Перевірено:</b> тарифи і налаштування прочитано з Azure; у групі ресурсів рівно три ресурси (план F1, застосунок, Static Web App Free). HTTPS-адреси відкриваються без входу в Azure, HTTP перенаправляє на HTTPS. Браузерний тест пройшов шлях «сторінка очікування → один <code>GET /healthz</code> → застосунок»: два валютні талони (B-001 → 01, 2 хв, 09:02; B-002 → 04, 6 хв, 09:06) і вкладка C з тими самими числами, що локально.</li>
+<li><b>Пробудження за візитом:</b> перевірено двічі 28.11 (23:13 і 23:46 UTC) у чистому браузері: один <code>GET /healthz</code>, «Демо готове.» (у другому візиті — через 4,2 с), далі кнопка веде в застосунок. За 30 с на сторінці — жодного зайвого запиту.</li>
+<li><b>Не підтверджено — сон у простої:</b> після ≈27 хв без вхідних запитів (метрика Requests: 0 з 23:20 до 23:44 UTC) процес <i>не</i> перезапустився: той самий <code>generation</code>, журнал зберіг талони, лише перша відповідь ≈1,5 с замість ≈0,2 с. Вивантаження — поведінка платформи за документацією, а не факт цього розгортання; холодний старт не вимірювали.</li>
+</ul>
+<p class="note">Яку ревізію і коли розгорнуто — у README, розділ «Онлайн-демо». Ресурси залишено для перевірки; видалити їх (усю групу <code>rg-queueboard-demo</code>) може лише власник.</p>
+</section>
+<section class="doc reveal" id="run" data-group="Запуск і перевірки"><p class="crumbs">Документація <span>›</span> Запуск і перевірки</p>
+<h2 id="run-title">8. Запуск, перевірки, внесок</h2>
+<h3 id="run-1">Запуск і тести (з кореня репозиторію)</h3>
+<pre>npm ci --prefix QueueBoard.Web
+npm run build --prefix QueueBoard.Web
+dotnet run --project QueueBoard.Api      # http://localhost:5080
+dotnet test
+# браузерні тести (необов'язково): спершу зупиніть dotnet run —
+# набір сам публікує Release-збірку і запускає її на 127.0.0.1:5080
+npm ci --prefix QueueBoard.E2E
+npx --prefix QueueBoard.E2E playwright install chromium
+npm test --prefix QueueBoard.E2E
+npm run test:standby --prefix QueueBoard.E2E   # сторінка очікування, без сервера</pre>
+<p class="note">Потрібні .NET SDK 10.0.x з runtime ASP.NET Core 10 і Node.js ^20.19 або ≥22.12. Перевірено на Windows 10 (SDK 10.0.303, runtime 10.0.11, Node 24.22.2, npm 11.19.1). У PowerShell за потреби — <code>npm.cmd</code> / <code>npx.cmd</code>.</p>
+<h3 id="run-2">Visual Studio</h3>
+<ol>
+<li>Відкрити <code>QueueBoard.sln</code> з кореня клону. У рішенні два .NET-проєкти (<code>QueueBoard.Api</code>, <code>QueueBoard.Tests</code>); React, документацію і E2E видно в папках рішення <code>QueueBoard.Web</code>, <code>docs</code>, <code>QueueBoard.E2E</code>.</li>
+<li>Стартовий проєкт — <code>QueueBoard.Api</code>, профіль <code>http</code>. Натиснути F5.</li>
+<li>Перше збирання саме виконає <code>npm ci</code> і <code>npm run build</code> для React (близько хвилини; потрібен Node.js у PATH), далі — лише коли змінився фронтенд. Сервер стартує на <code>http://localhost:5080</code> і відкриває браузер.</li>
+</ol>
+<p class="note">Якщо Node.js не знайдено, збирання зупиниться з поясненням українською. Порт 5080 має бути вільним (перед E2E зупиніть запуск із Visual Studio).</p>
+<h3 id="run-3">Що перевірено (код <code>чернетка</code>)</h3>
+<ul><li><b>xUnit:</b> 169 тестів, 0 помилок, 0 пропущено (<code>dotnet test</code>): правила домену і справжні HTTP-запити через <code>WebApplicationFactory</code>.</li><li><b>Playwright:</b> 142 тест, 0 помилок, без повторів (<code>retries: 0</code>): 103 — Chromium проти Release-збірки в режимі Production (<code>npm test</code>), 39 — сторінка очікування з підміненою мережею (<code>npm run test:standby</code>). Покрито: видача, 2 і 4 валютні талони, журнал і F5, скидання, порівняння C, два браузери зі спільним станом, подвійний клік, невідомий результат після 30 с, 400/409/ліміт 200, клавіатура, ширини 390–1440 px, PDF-талон (справжній файл, текст, повторне завантаження без нового талона), CSV, гайд і кнопка «i», сторінка очікування (прихована/видима вкладка, скасування, тайм-аут).</li><li><b>Release-пакет:</b> ZIP із <code>dotnet publish -c Release</code> запущено з чистої теки в Production; скриншоти в гайді — з такої збірки.</li><li><b>Visual Studio:</b> свіжа копія без <code>node_modules</code> і <code>wwwroot</code> збирається через <code>devenv /Build</code> (VS 2026, 18.7): React збирається автоматично.</li><li><b>Незалежне рев'ю:</b> окремі агенти QA, критика і «перевіряючого», який бачить продукт уперше; знайдені дефекти виправлено і закрито регресійними тестами.</li></ul>
+<h3 id="run-4">Компроміси</h3>
+<ul>
+<li>Стратегія B на табло проста, але, як видно у вкладці C, може погіршити очікування валютних клієнтів. Вибір між A і B — бізнес-рішення за метриками пілоту.</li>
+<li>Без збереження і справжнього часу демо відтворюване і легко перевіряється, але не показує, як черга рухається протягом дня.</li>
+<li>Після невідомого результату автоматичний повтор небезпечний (можна отримати два талони), тому повтор — лише явна дія.</li>
+</ul>
+<h3 id="run-5">Обмеження</h3>
+<ul>
+<li>Спільне демо без ізоляції відвідувачів; ліміт 200 талонів; стан зникає при перезапуску.</li>
+<li>Не перевіряли: macOS/Linux як середовище розробника, навантаження, роботу зі скрінрідером (перевірено клавіатуру, фокус і текстові статуси).</li>
+<li>Мінімум і напрям C зроблено за один прохід розробки; окремої версії лише з мінімумом не було.</li>
+</ul>
+<h3 id="run-6">Внесок і AI</h3>
+<p>Код, тести, макети, документація і технічні рішення створені за допомогою AI (Claude Code: окремі ролі розробки, незалежного тестування і критика). Правила розподілу, порядок клієнтів для C, архітектура і ліміт — рішення, які запропонував AI і прийняли під час узгодження, а не придумав кандидат. Рішення кандидата: назва і публічний репозиторій, синтетична мітка CLienofBank1, запуск після клонування без ручного налаштування, README і гайд зі схемами, Azure з мінімальними витратами і сторінкою очікування, незалежна перевірка в браузері з виправленням дефектів, публічні посилання для перевіряючого, кнопка «i» з гайдом у застосунку.</p>
+</section>
+<section class="doc reveal" id="next" data-group="Запуск і перевірки"><p class="crumbs">Документація <span>›</span> Запуск і перевірки</p>
+<h2 id="next-title">9. Що далі: F, G і розвиток</h2>
+<p><b>F і G</b> — короткі аналітичні відповіді в README, без коду. F: які події і метрики збирати в пілоті (окремо для звичайних і валютних клієнтів, хвіст очікування FX, точність прогнозу) і як ухвалити рішення. G: не переписувати систему для 80 відділень, а змінити лише правило розподілу в 1–2 пілотних відділеннях як перемикач конфігурації; базова лінія 2–4 тижні, критерії успіху з обмежувальною метрикою для валютних клієнтів, миттєвий відкат і поетапне розширення.</p>
+<p><b>Не реалізовано свідомо.</b> D (вікно тимчасово недоступне) і E (прогноз ненадійний) — у демо немає ні подій вікон, ні фактичного часу обслуговування, тож чесно показати їх нема з чого.</p>
+<h3 id="next-1">Що зробити наступним</h3>
+<ul>
+<li>Зберігати талони і події в базі з транзакцією на видачу, щоб кілька серверів бачили одну чергу.</li>
+<li>Додати ключ ідемпотентності на видачу: тоді після невідомого результату можна безпечно повторити запит.</li>
+<li>Справжній час: виклик, початок і завершення операцій; прогноз за фактичною тривалістю, а не за оцінками 3/5 хв.</li>
+<li>D і E: закриття вікна з перерозподілом черги; показ діапазону замість точного прогнозу, коли даних мало.</li>
+<li>Окремі черги для відділень і вхід для персоналу.</li>
+</ul>
+<p class="note">Компроміс поточної версії: проста модель у пам'яті, яку легко перевірити, замість повної системи з базою і реальним часом.</p>
+</section>
+
+    <footer class="footer">
+      <span>QueueBoard · код <code>чернетка</code> · оновлено 29.11.2026</span>
+      <a href="https://github.com/Krakovskyi/QueueBoard/blob/main/docs/QueueBoard-Guide.pdf" target="_blank" rel="noopener">PDF-версія</a>
+      <a href="https://github.com/Krakovskyi/QueueBoard" target="_blank" rel="noopener">Код на GitHub</a>
+      <a href="/">Табло</a>
+    </footer>
+  </main>
+
+  <aside class="toc" aria-label="У цьому розділі">
+    <p class="toc-title">У цьому розділі</p>
+    <ul id="toc-list"></ul>
+  </aside>
+</div>
+<div class="scrim"></div>
+
+<div class="palette" role="dialog" aria-modal="true" aria-label="Пошук у документації">
+  <div class="palette-box">
+    <div class="palette-input">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input type="search" placeholder="Шукати: талон, вікно, Azure, тести…" aria-label="Пошуковий запит" aria-controls="results" autocomplete="off" spellcheck="false">
+      <kbd>Esc</kbd>
+    </div>
+    <ul class="results" id="results" role="listbox" aria-label="Результати"></ul>
+    <div class="palette-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> вибір</span><span><kbd>Enter</kbd> перейти</span><span><kbd>Esc</kbd> закрити</span></div>
+  </div>
+</div>
+<div class="lightbox" role="dialog" aria-modal="true" aria-label="Зображення"><img alt=""><button class="icon-btn" type="button" aria-label="Закрити">✕</button></div>
+<button class="icon-btn to-top" type="button" aria-label="Нагору">↑</button>
+<div class="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var sections = $$(".doc");
+  var navLinks = $$(".nav-link");
+  var toastTimer;
+
+  function toast(text) {
+    var t = $(".toast"); t.textContent = text; t.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove("show"); }, 1600);
+  }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise(function (ok) {
+      var a = document.createElement("textarea"); a.value = text; a.style.position = "fixed"; a.style.opacity = "0";
+      document.body.appendChild(a); a.select(); try { document.execCommand("copy"); } catch (e) {} a.remove(); ok();
+    });
+  }
+
+  // ---- theme
+  $(".theme-btn").addEventListener("click", function () {
+    var root = document.documentElement;
+    var dark = root.dataset.theme ? root.dataset.theme === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme = dark ? "light" : "dark";
+    try { localStorage.setItem("qb-guide-theme", root.dataset.theme); } catch (e) {}
+  });
+
+  // ---- mobile menu
+  var menuBtn = $(".menu-btn");
+  function setNav(open) { document.body.classList.toggle("nav-open", open); menuBtn.setAttribute("aria-expanded", String(open)); }
+  menuBtn.addEventListener("click", function () { setNav(!document.body.classList.contains("nav-open")); });
+  $(".scrim").addEventListener("click", function () { setNav(false); });
+  navLinks.forEach(function (a) { a.addEventListener("click", function () { setNav(false); }); });
+
+  // ---- heading anchors
+  $$(".doc h2[id], .doc h3[id]").forEach(function (h) {
+    var a = document.createElement("a");
+    // Mouse convenience only: hidden from assistive tech and the Tab order, so headings keep their own names.
+    a.className = "anchor"; a.href = "#" + h.id; a.textContent = "#"; a.tabIndex = -1; a.setAttribute("aria-hidden", "true"); a.title = "Скопіювати посилання";
+    a.addEventListener("click", function () { copyText(location.href.split("#")[0] + "#" + h.id).then(function () { toast("Посилання скопійовано"); }); });
+    h.prepend(a);
+  });
+
+  // ---- sub-anchors for the right rail: h3 and paragraphs that start with a bold lead
+  sections.forEach(function (s) {
+    var i = 0;
+    $$("h3, p, .callout", s).forEach(function (el) {
+      var label = null;
+      if (el.tagName === "H3") label = el.textContent.replace(/^#/, "");
+      else if (el.classList.contains("callout")) label = el.getAttribute("data-title");
+      else if (el.firstElementChild && el.firstElementChild.tagName === "B" && el.innerHTML.trim().indexOf("<b>") === 0 && !el.classList.contains("caption")) label = el.firstElementChild.textContent.replace(/[.:]\s*$/, "");
+      if (!label) return;
+      if (!el.id) el.id = s.id + "-p" + (++i);
+      el.setAttribute("data-toc", label.trim());
+    });
+  });
+
+  // ---- scrollspy + progress + to-top
+  var tocList = $("#toc-list"), active = null, ticking = false, toTop = $(".to-top"), bar = $(".progress span");
+  function renderToc(sec) {
+    tocList.textContent = "";
+    var items = $$("[data-toc]", sec);
+    if (!items.length) { var li = document.createElement("li"); li.className = "toc-empty"; li.textContent = "Без підрозділів"; tocList.appendChild(li); return; }
+    items.forEach(function (el) {
+      var li = document.createElement("li"), a = document.createElement("a");
+      a.href = "#" + el.id; a.textContent = el.getAttribute("data-toc"); a.dataset.target = el.id;
+      li.appendChild(a); tocList.appendChild(li);
+    });
+  }
+  function onScroll() {
+    ticking = false;
+    var y = window.scrollY, h = document.documentElement.scrollHeight - innerHeight;
+    bar.style.width = (h > 0 ? Math.min(100, y / h * 100) : 0) + "%";
+    toTop.classList.toggle("show", y > 900);
+    var line = 140, cur = null;
+    sections.forEach(function (s) { if (s.getBoundingClientRect().top <= line) cur = s; });
+    if (!cur) cur = sections[0];
+    if (cur !== active) {
+      active = cur;
+      navLinks.forEach(function (a) { a.setAttribute("aria-current", a.getAttribute("href") === "#" + cur.id ? "true" : "false"); });
+      renderToc(cur);
+    }
+    var curItem = null;
+    $$("[data-toc]", cur).forEach(function (el) { if (el.getBoundingClientRect().top <= line + 40) curItem = el; });
+    $$("a", tocList).forEach(function (a) { a.classList.toggle("active", !!curItem && a.dataset.target === curItem.id); });
+  }
+  window.addEventListener("scroll", function () { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+  window.addEventListener("resize", onScroll);
+  toTop.addEventListener("click", function () { window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" }); });
+
+  // ---- reveal + count-up
+  if ("IntersectionObserver" in window && !reduce) {
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }); }, { rootMargin: "0px 0px -8% 0px" });
+    $$(".reveal").forEach(function (el) { io.observe(el); });
+  } else { $$(".reveal").forEach(function (el) { el.classList.add("in"); }); }
+
+  // ---- code: syntax colouring (DOM nodes only, no innerHTML from text) + copy buttons
+  var KW = {
+    cs: "abstract as base bool break case catch class const continue default do double else enum false finally for foreach get if in init int interface internal is lock long new null object out override private protected public readonly record ref required return sealed set static string struct switch this throw true try typeof using var void when while async await",
+    ts: "as async await break case catch class const continue default do else export extends false finally for from function if import in instanceof interface let new null return switch this throw true try type typeof undefined var void while",
+    json: "true false null", sh: ""
+  };
+  function langOf(pre) {
+    var cap = pre.parentElement.querySelector(".cap"), c = cap ? cap.textContent : "";
+    if (/\.cs,/.test(c)) return "cs";
+    if (/\.tsx?,/.test(c)) return "ts";
+    var t = pre.textContent.trim();
+    if (/^(npm|dotnet|git|npx)\b/m.test(t)) return "sh";
+    return "json";
+  }
+  function colour(pre) {
+    var lang = langOf(pre), text = pre.textContent, kw = {}, frag = document.createDocumentFragment(), last = 0, m;
+    KW[lang].split(" ").forEach(function (w) { if (w) kw[w] = 1; });
+    var rx = lang === "sh" ? /(#[^\n]*)|("[^"\n]*")|\b(\d+)\b|(^|\n)(\s*)(npm|npx|dotnet|git)\b/g
+                           : /(\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_][A-Za-z0-9_]*)\b/g;
+    function span(cls, s) { var e = document.createElement("span"); e.className = cls; e.textContent = s; frag.appendChild(e); }
+    while ((m = rx.exec(text))) {
+      if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+      if (m[1]) span("tk-c", m[1]);
+      else if (m[2]) span(lang === "json" && /^\s*:/.test(text.slice(rx.lastIndex)) ? "tk-p" : "tk-s", m[2]);
+      else if (m[3]) span("tk-n", m[3]);
+      else if (lang === "sh") { frag.appendChild(document.createTextNode((m[4] || "") + (m[5] || ""))); span("tk-f", m[6]); }
+      else {
+        var w = m[4], next = text.charAt(rx.lastIndex);
+        if (kw[w]) span("tk-k", w);
+        else if (lang !== "json" && /^[A-Z]/.test(w)) span("tk-t", w);
+        else if (lang !== "json" && next === "(") span("tk-f", w);
+        else frag.appendChild(document.createTextNode(w));
+      }
+      last = rx.lastIndex;
+    }
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    pre.textContent = ""; pre.appendChild(frag);
+  }
+  $$(".doc pre").forEach(function (pre) {
+    var host = pre.parentElement.classList.contains("code") ? pre.parentElement : null;
+    if (!host) { host = document.createElement("div"); host.className = "pre-wrap"; pre.parentNode.insertBefore(host, pre); host.appendChild(pre); }
+    try { colour(pre); } catch (e) {}
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Копіювати"; b.setAttribute("aria-label", "Копіювати код");
+    b.addEventListener("click", function () { copyText(pre.textContent).then(function () { b.textContent = "Скопійовано ✓"; toast("Скопійовано"); setTimeout(function () { b.textContent = "Копіювати"; }, 1500); }); });
+    host.appendChild(b);
+  });
+
+  // ---- lightbox
+  var lb = $(".lightbox"), lbImg = $("img", lb), lastFocus = null;
+  function closeLb() { lb.classList.remove("open"); if (lastFocus) lastFocus.focus(); }
+  $$(".fig img").forEach(function (img) {
+    img.tabIndex = 0; img.setAttribute("role", "button"); img.setAttribute("aria-label", "Збільшити: " + img.alt);
+    function open() { lastFocus = img; lbImg.src = img.currentSrc || img.src; lbImg.alt = img.alt; lb.classList.add("open"); $("button", lb).focus(); }
+    img.addEventListener("click", open);
+    img.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+  });
+  lb.addEventListener("click", closeLb);
+  // Modal: keep Tab on the close button while the image is open.
+  lb.addEventListener("keydown", function (e) { if (e.key === "Tab") { e.preventDefault(); $("button", lb).focus(); } });
+
+  // ---- search palette
+  var pal = $(".palette"), input = $("input", pal), list = $("#results"), index = null, hits = [], sel = 0;
+  function buildIndex() {
+    index = [];
+    sections.forEach(function (s) {
+      var title = $("h2", s).textContent.replace(/^#/, "");
+      $$("h2, h3, p, li, tr, .callout, pre", s).forEach(function (el) {
+        var text = el.textContent.replace(/^#/, "").replace(/\s+/g, " ").trim();
+        if (!text) return;
+        var heading = /^H[23]$/.test(el.tagName);
+        var cap = el.tagName === "PRE" && el.parentElement.querySelector(".cap");
+        var label = heading ? text : cap ? "Код: " + cap.textContent : el.tagName === "PRE" ? "Команди / приклад" : (el.getAttribute("data-toc") || title);
+        index.push({ el: el, sec: title, head: heading, title: label, text: text, low: text.toLowerCase() });
+      });
+    });
+  }
+  function highlight(target, text, terms) {
+    var low = text.toLowerCase(), pos = -1, len = 0;
+    terms.forEach(function (t) { var p = low.indexOf(t); if (p >= 0 && (pos < 0 || p < pos)) { pos = p; len = t.length; } });
+    if (pos < 0) { target.textContent = text.slice(0, 160); return; }
+    var start = Math.max(0, pos - 50), pre = (start ? "…" : "") + text.slice(start, pos);
+    target.appendChild(document.createTextNode(pre));
+    var mk = document.createElement("mark"); mk.textContent = text.substr(pos, len); target.appendChild(mk);
+    target.appendChild(document.createTextNode(text.slice(pos + len, pos + len + 110)));
+  }
+  function search() {
+    if (!index) buildIndex();
+    var qv = input.value.toLowerCase().trim(), terms = qv.split(/\s+/).filter(Boolean);
+    list.textContent = ""; sel = 0;
+    if (!terms.length) {
+      hits = sections.map(function (s) { return { el: s, sec: s.getAttribute("data-group"), title: $("h2", s).textContent.replace(/^#/, ""), text: "" }; });
+    } else {
+      hits = index.filter(function (it) { return terms.every(function (t) { return it.low.indexOf(t) >= 0; }); })
+        .map(function (it, i) { return { it: it, score: (it.head ? 20 : 0) + (it.el.matches("p[data-toc], .callout") ? 6 : 0) - i / 1000 }; })
+        .sort(function (a, b) { return b.score - a.score; }).slice(0, 40).map(function (x) { return x.it; });
+    }
+    if (!hits.length) { var e = document.createElement("li"); e.className = "r-empty"; e.textContent = "Нічого не знайдено. Спробуйте інше слово."; list.appendChild(e); return; }
+    hits.forEach(function (h, i) {
+      var li = document.createElement("li"), t = document.createElement("div"), sec = document.createElement("span"), sn = document.createElement("div");
+      li.setAttribute("role", "option"); li.id = "r" + i;
+      t.className = "r-title"; t.textContent = h.title; sec.className = "r-sec"; sec.textContent = h.sec === h.title ? "" : h.sec; t.appendChild(sec);
+      li.appendChild(t);
+      if (h.text && !h.head) { sn.className = "r-snip"; highlight(sn, h.text, terms); li.appendChild(sn); }
+      li.addEventListener("mousemove", function () { mark(i); });
+      li.addEventListener("click", function () { go(i); });
+      list.appendChild(li);
+    });
+    mark(0);
+  }
+  function mark(i) {
+    sel = i;
+    $$("li[role=option]", list).forEach(function (li, k) { li.setAttribute("aria-selected", String(k === i)); if (k === i) li.scrollIntoView({ block: "nearest" }); });
+    input.setAttribute("aria-activedescendant", "r" + i);
+  }
+  function go(i) {
+    var h = hits[i]; if (!h) return;
+    closePal();
+    var el = h.el;
+    var sec = el.closest(".doc"); if (sec) sec.classList.add("in");
+    el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: el.classList.contains("doc") ? "start" : "center" });
+    el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+    if (el.id) history.replaceState(null, "", "#" + el.id);
+  }
+  var palReturn = null;
+  function openPal() { palReturn = document.activeElement; pal.classList.add("open"); input.value = ""; search(); input.focus(); }
+  function closePal() { pal.classList.remove("open"); if (palReturn && palReturn.focus) palReturn.focus(); }
+  $(".search-btn").addEventListener("click", openPal);
+  pal.addEventListener("click", function (e) { if (e.target === pal) closePal(); });
+  input.addEventListener("input", search);
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowDown") { e.preventDefault(); mark(Math.min(hits.length - 1, sel + 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); mark(Math.max(0, sel - 1)); }
+    else if (e.key === "Enter") { e.preventDefault(); go(sel); }
+    else if (e.key === "Tab") { e.preventDefault(); }
+  });
+  document.addEventListener("keydown", function (e) {
+    var typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); pal.classList.contains("open") ? closePal() : openPal(); }
+    else if (e.key === "/" && !typing && !pal.classList.contains("open")) { e.preventDefault(); openPal(); }
+    else if (e.key === "Escape") { if (pal.classList.contains("open")) closePal(); else if (lb.classList.contains("open")) closeLb(); else setNav(false); }
+  });
+
+  // ---- live demo state from this app's own API (same origin, one GET per click)
+  var live = $("#live"), liveBars = $("#live-bars"), liveMsg = $("#live-msg"), liveCount = $("#live-count"), liveTime = $("#live-time"), busy = false;
+  function renderLive(qs) {
+    var ws = qs.windows || [], max = 1;
+    ws.forEach(function (w) { max = Math.max(max, w.nextAvailableWaitMinutes); });
+    liveBars.textContent = "";
+    ws.forEach(function (w) {
+      var fx = (w.serviceTypes || []).indexOf("Currency") >= 0;
+      var b = document.createElement("div"); b.className = "bar " + (fx ? "fx" : "reg");
+      var v = document.createElement("span"); v.className = "bar-val"; v.textContent = w.nextAvailableWaitMinutes + " хв";
+      var c = document.createElement("div"); c.className = "bar-col";
+      var id = document.createElement("span"); id.className = "bar-id"; id.textContent = "№ " + w.id + " · " + w.waitingTicketCount;
+      b.appendChild(v); b.appendChild(c); b.appendChild(id); liveBars.appendChild(b);
+      requestAnimationFrame(function () { requestAnimationFrame(function () { c.style.height = Math.max(8, Math.round(w.nextAvailableWaitMinutes / max * 100)) + "%"; }); });
+    });
+    var n = (qs.tickets || []).length;
+    liveMsg.textContent = "Висота — скільки чекатиме новий клієнт; під стовпцем — номер вікна і талони в черзі.";
+    liveCount.textContent = "Видано талонів: " + n + " з 200";
+    liveTime.textContent = "симуляція " + (qs.now || "09:00");
+    live.classList.remove("off");
+  }
+  function loadLive() {
+    if (busy) return; busy = true;
+    var ctl = "AbortController" in window ? new AbortController() : null, timer = setTimeout(function () { if (ctl) ctl.abort(); }, 15000);
+    fetch("/api/queue", { cache: "no-store", credentials: "same-origin", signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+      .then(renderLive)
+      .catch(function () { live.classList.add("off"); liveBars.textContent = ""; liveCount.textContent = ""; liveMsg.textContent = "Живий стан доступний, коли гайд відкрито із запущеного застосунку."; })
+      .then(function () { clearTimeout(timer); busy = false; });
+  }
+  $("#live-refresh").addEventListener("click", loadLive);
+  loadLive();
+
+  onScroll();
+})();
+</script>
+</body>
+</html>

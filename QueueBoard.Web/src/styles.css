@@ -223,6 +223,30 @@ main:focus,
   font-variant-numeric: tabular-nums;
 }
 
+/* Round "i" link to the HTML guide (/guide/), next to the simulation clock. */
+.docs-button {
+  display: inline-grid;
+  text-decoration: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid #c9d6da;
+  background: var(--surface);
+  color: var(--primary);
+  font-size: 17px;
+  font-weight: 800;
+  font-style: italic;
+  font-family: Georgia, 'Times New Roman', serif;
+  cursor: pointer;
+}
+
+.docs-button:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
 .shared-notice {
   background: var(--warning-soft);
   border-top: 1px solid var(--warning-border);
@@ -593,6 +617,26 @@ h2 {
 .window-eligibility.is-eligible {
   color: #05594f;
   font-weight: 650;
+}
+
+/* Relative load: share of the busiest window (server minutes stay visible as numbers). */
+.load-meter {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--neutral-soft);
+  overflow: hidden;
+}
+
+.load-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #9fb3bb;
+  transition: width 0.4s ease;
+}
+
+.load-meter.is-eligible > span {
+  background: var(--primary);
 }
 
 /* ------------------------------------------------------------ issue + card */
@@ -1257,4 +1301,110 @@ h2 {
       border-color 120ms ease,
       color 120ms ease;
   }
+}
+
+/* ------------------------------------------------- ticket extras, compare link, journal export */
+
+.ticket-why {
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+  padding-top: 12px;
+  color: #d9ebe8;
+  font-size: 14px;
+}
+
+.ticket-why summary {
+  padding: 8px 0;
+  cursor: pointer;
+  font-weight: 700;
+  color: #fff;
+}
+
+.ticket-why p {
+  margin-top: 8px;
+}
+
+.ticket-download {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.btn-ticket {
+  min-height: 40px;
+  padding: 8px 16px;
+  background: #fff;
+  color: var(--ticket);
+}
+
+.btn-ticket:hover:not([aria-disabled='true']) {
+  background: #e4f3f0;
+}
+
+.ticket-download-status {
+  color: #ffd2b5;
+  font-size: 14px;
+}
+
+.ticket-download-hint {
+  color: #cfe5e2;
+  font-size: 14px;
+}
+
+.issue-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.compare-cta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--bar-b);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.compare-cta:hover {
+  border-color: var(--bar-b);
+  background: #f7fafb;
+}
+
+.compare-cta-text {
+  flex: 1;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.issue-panel form {
+  margin-bottom: 18px;
+}
+
+.compare-cta-text strong {
+  color: var(--text);
+}
+
+.compare-cta-go {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--bar-b);
+}
+
+.journal-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.journal-export-hint {
+  margin: -4px 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: right;
 }
