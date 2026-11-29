@@ -640,7 +640,7 @@ Content-Type: application/json
   &quot;tickets&quot;: [ …B-001 — той самий
                об&#x27;єкт, що й ticket… ]
 }</pre>
-<p class="note">Знято з Release-збірки коду <code>чернетка</code> одразу після скидання. <code>demoSessionId</code> випадковий і при кожному скиданні інший.</p></div>
+<p class="note">Знято з Release-збірки коду <code>0f913af</code> одразу після скидання. <code>demoSessionId</code> випадковий і при кожному скиданні інший.</p></div>
 </div>
 <p><b>Арифметика.</b> Валюту обслуговують 01 (навантаження 2 хв) і 04 (6 хв); менше — у 01. Очікування = 2 хв, отже початок = 09:00 + 2 = 09:02. Після видачі навантаження 01 = 2 + 5 = 7 хв. Наступний валютний талон порівняє 7 (01) і 6 (04) і піде в 04 з очікуванням 6 хв (09:06); тоді 04 = 11 хв. Годинник симуляції не пов'язаний з реальним часом: 09:02 — це «через 2 хвилини моделі від 09:00», а не час на сервері.</p>
 <p class="note">Де в коді: <code>QueueBoard.Web/src/components/Board.tsx</code> (форма і картка), <code>useQueueBoard.ts</code> → <code>issue</code>, <code>api.ts</code> → <code>issueTicket</code>, <code>QueueBoard.Api/Program.cs</code> → <code>MapPost("/api/tickets")</code>, <code>Http/TicketRequestParser.cs</code> → <code>ReadBodyAsync</code>, <code>TryParse</code>, <code>Domain/QueueService.cs</code> → <code>Issue</code>, <code>Domain/Allocator.cs</code> → <code>SelectWindow</code>, <code>AllocationState.TryAllocate</code>, <code>Domain/SimulationClock.cs</code> → <code>FormatAfter</code>.</p>
@@ -686,7 +686,7 @@ npm run test:standby --prefix QueueBoard.E2E   # сторінка очікува
 <li>Перше збирання саме виконає <code>npm ci</code> і <code>npm run build</code> для React (близько хвилини; потрібен Node.js у PATH), далі — лише коли змінився фронтенд. Сервер стартує на <code>http://localhost:5080</code> і відкриває браузер.</li>
 </ol>
 <p class="note">Якщо Node.js не знайдено, збирання зупиниться з поясненням українською. Порт 5080 має бути вільним (перед E2E зупиніть запуск із Visual Studio).</p>
-<h3 id="run-3">Що перевірено (код <code>чернетка</code>)</h3>
+<h3 id="run-3">Що перевірено (код <code>0f913af</code>)</h3>
 <ul><li><b>xUnit:</b> 169 тестів, 0 помилок, 0 пропущено (<code>dotnet test</code>): правила домену і справжні HTTP-запити через <code>WebApplicationFactory</code>.</li><li><b>Playwright:</b> 142 тест, 0 помилок, без повторів (<code>retries: 0</code>): 103 — Chromium проти Release-збірки в режимі Production (<code>npm test</code>), 39 — сторінка очікування з підміненою мережею (<code>npm run test:standby</code>). Покрито: видача, 2 і 4 валютні талони, журнал і F5, скидання, порівняння C, два браузери зі спільним станом, подвійний клік, невідомий результат після 30 с, 400/409/ліміт 200, клавіатура, ширини 390–1440 px, PDF-талон (справжній файл, текст, повторне завантаження без нового талона), CSV, гайд і кнопка «i», сторінка очікування (прихована/видима вкладка, скасування, тайм-аут).</li><li><b>Release-пакет:</b> ZIP із <code>dotnet publish -c Release</code> запущено з чистої теки в Production; скриншоти в гайді — з такої збірки.</li><li><b>Visual Studio:</b> свіжа копія без <code>node_modules</code> і <code>wwwroot</code> збирається через <code>devenv /Build</code> (VS 2026, 18.7): React збирається автоматично.</li><li><b>Незалежне рев'ю:</b> окремі агенти QA, критика і «перевіряючого», який бачить продукт уперше; знайдені дефекти виправлено і закрито регресійними тестами.</li></ul>
 <h3 id="run-4">Компроміси</h3>
 <ul>
@@ -719,7 +719,7 @@ npm run test:standby --prefix QueueBoard.E2E   # сторінка очікува
 </section>
 
     <footer class="footer">
-      <span>QueueBoard · код <code>чернетка</code> · оновлено 29.11.2026</span>
+      <span>QueueBoard · код <code>0f913af</code> · оновлено 29.11.2026</span>
       <a href="https://github.com/Krakovskyi/QueueBoard/blob/main/docs/QueueBoard-Guide.pdf" target="_blank" rel="noopener">PDF-версія</a>
       <a href="https://github.com/Krakovskyi/QueueBoard" target="_blank" rel="noopener">Код на GitHub</a>
       <a href="/">Табло</a>
