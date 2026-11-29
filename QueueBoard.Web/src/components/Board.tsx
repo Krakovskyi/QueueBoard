@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import type { QueueSnapshot, QueueWindow, ServiceType, Ticket, UnknownReason } from '../api'
+import { REQUEST_TIMEOUT_MS, type QueueSnapshot, type QueueWindow, type ServiceType, type Ticket, type UnknownReason } from '../api'
 import { journalCsv, journalCsvFileName, saveBlob } from '../download'
 import { buildTicketPdf, ticketPdfFileName } from '../ticketPdf'
 import { formatMinutes, formatWindow } from '../format'
@@ -11,36 +11,15 @@ import {
   serviceShortLabel,
   ticketStatusLabel,
 } from '../labels'
-import type { BoardNotice, IssueState, PersonalTicket, QueueBoard } from '../useQueueBoard'
+import {
+  personalStatus,
+  type BoardNotice,
+  type IssueState,
+  type PersonalStatus,
+  type PersonalTicket,
+  type QueueBoard,
+} from '../useQueueBoard'
 import { ActionButton } from './ActionButton'
-
-/**
- * current: the personal ticket belongs to the demo session shown now;
- * reset: the shared demo was reset since the ticket was issued (session id changed);
- * missing: the ticket is not in the current server journal.
- */
-type PersonalStatus = 'current' | 'reset' | 'missing'
-
-function personalStatus(personal: PersonalTicket | null, snapshot: QueueSnapshot | null): PersonalStatus {
-  if (personal === null || snapshot === null) return 'current'
-  const currentSession = snapshot.demoSessionId ?? null
-  if (
-    personal.demoSessionId !== null &&
-    currentSession !== null &&
-    personal.demoSessionId !== currentSession
-  ) {
-    return 'reset'
-  }
-  const t = personal.ticket
-  const inJournal = snapshot.tickets.some(
-    (x) =>
-      x.number === t.number &&
-      x.windowId === t.windowId &&
-      x.serviceType === t.serviceType &&
-      x.estimatedStartAt === t.estimatedStartAt,
-  )
-  return inJournal ? 'current' : 'missing'
-}
 
 interface BoardProps {
   board: QueueBoard
@@ -189,6 +168,7 @@ export function Board({ board }: BoardProps) {
           stale={stale}
           busy={busy !== null}
           revalidate={board.revalidate}
+          guard={board.guardTicket}
         />
       </div>
 
@@ -424,6 +404,7 @@ interface TicketCardProps {
   /** An issue or reset request is pending: the ticket cannot be re-checked until it finishes. */
   busy: boolean
   revalidate: () => Promise<QueueSnapshot | null>
+  guard: (p: PersonalTicket) => () => boolean
 }
 
 const SERVICE_ACCUSATIVE: Record<string, string> = {
@@ -473,36 +454,81 @@ function AllocationReason({ ticket: t, windows, now }: AllocationReasonProps) {
   )
 }
 
-type PdfState = 'idle' | 'working' | 'error'
+type PdfState = 'idle' | 'working' | 'error' | 'cancelled'
 
 interface TicketPdfButtonProps {
   personal: PersonalTicket
   busy: boolean
   revalidate: () => Promise<QueueSnapshot | null>
+  guard: (p: PersonalTicket) => () => boolean
 }
 
 /**
  * Saves the confirmed ticket as PDF. Never sends an issue request. First one read-only GET confirms the ticket is
  * still in the current demo session (another visitor may have reset it); if not, the card switches to the reset /
  * missing state and no PDF is made. The PDF itself is built only from the ticket of the 201 response.
+ *
+ * While the GET and the fonts are on their way anything can happen: a reset (with any result), the next ticket, an
+ * unknown issue result, a refresh that shows someone else's reset or fails, leaving the board. So the file is saved
+ * only if this card is still on screen, the ticket is still the current one, the last GET did not fail and no issue or
+ * reset has started since the click (`guard`); otherwise nothing is saved. The fonts get the same 30 s limit as API
+ * requests, so a stalled download ends in a clear error instead of an endless "Готуємо".
  */
-function TicketPdfButton({ personal, busy, revalidate }: TicketPdfButtonProps) {
+function TicketPdfButton({ personal, busy, revalidate, guard }: TicketPdfButtonProps) {
   const [state, setState] = useState<PdfState>('idle')
+  const working = useRef(false) // synchronous: a second click before the re-render starts nothing
+  const operation = useRef<AbortController | null>(null)
+  useEffect(
+    () => () => {
+      // The card left the screen (reset, next ticket, unknown result, stale state, another page): cancel, never save.
+      operation.current?.abort()
+      operation.current = null
+    },
+    [],
+  )
+
   const download = async () => {
-    if (state === 'working' || busy) return
+    if (working.current || busy) return
+    working.current = true
+    const stillCurrent = guard(personal)
+    const op = new AbortController()
+    operation.current = op
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let timedOut = false
+    let outcome: PdfState = 'error'
     setState('working')
     try {
       const fresh = await revalidate()
-      if (fresh === null) {
-        setState('error')
+      if (op.signal.aborted) return
+      if (fresh === null) return // outcome stays 'error'
+      if (personalStatus(personal, fresh) !== 'current') {
+        outcome = 'idle' // the card now explains what happened
         return
       }
-      if (personalStatus(personal, fresh) !== 'current') return // the card now explains what happened
-      const bytes = await buildTicketPdf(personal)
+      if (!stillCurrent()) {
+        outcome = 'cancelled'
+        return
+      }
+      timer = setTimeout(() => {
+        timedOut = true
+        op.abort()
+      }, REQUEST_TIMEOUT_MS)
+      const bytes = await buildTicketPdf(personal, op.signal)
+      if (op.signal.aborted) return
+      if (!stillCurrent()) {
+        outcome = 'cancelled'
+        return
+      }
       saveBlob(new Blob([bytes as BlobPart], { type: 'application/pdf' }), ticketPdfFileName(personal.ticket))
-      setState('idle')
+      outcome = 'idle'
     } catch {
-      setState('error')
+      outcome = 'error'
+    } finally {
+      clearTimeout(timer)
+      working.current = false
+      if (operation.current === op) operation.current = null
+      // Cancelled because the card left the screen: nothing to report (after an unmount the update is a no-op).
+      setState(op.signal.aborted && !timedOut ? 'idle' : outcome)
     }
   }
   return (
@@ -517,12 +543,14 @@ function TicketPdfButton({ personal, busy, revalidate }: TicketPdfButtonProps) {
       </ActionButton>
       <p className="ticket-download-status" role="status" aria-live="polite">
         {state === 'error' && 'Не вдалося створити PDF або перевірити, що талон ще в черзі. Талон не змінився — спробуйте ще раз.'}
+        {state === 'cancelled' &&
+          'PDF не збережено: поки файл готувався, почалася видача талона або скидання демо. Перевірте картку і натисніть ще раз.'}
       </p>
     </div>
   )
 }
 
-function TicketCard({ issueState, personal, status, windows, now, stale, busy, revalidate }: TicketCardProps) {
+function TicketCard({ issueState, personal, status, windows, now, stale, busy, revalidate, guard }: TicketCardProps) {
   if (issueState.kind === 'unknown') {
     return (
       <section className="ticket-card ticket-card-unknown" aria-labelledby="ticket-title">
@@ -636,10 +664,11 @@ function TicketCard({ issueState, personal, status, windows, now, stale, busy, r
         </p>
       ) : (
         <TicketPdfButton
-          key={`${t.number}|${personal.demoSessionId ?? ''}`}
+          key={personal.confirmation}
           personal={personal}
           busy={busy}
           revalidate={revalidate}
+          guard={guard}
         />
       )}
     </section>

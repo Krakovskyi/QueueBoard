@@ -1,7 +1,8 @@
 // Customer ticket as a real PDF, built in the browser from the ticket confirmed by the 201 response.
-// Loaded lazily (dynamic import) on the first click; no API request, no external network, no PDF library:
-// a minimal PDF 1.7 writer with the embedded TrueType font (Type0 / CIDFontType2, Identity-H) and a ToUnicode
-// map, so Cyrillic renders everywhere and the text can be selected and extracted.
+// Part of the main bundle (about 8 KB); only the two font files are fetched, same origin, when a PDF is made.
+// This module sends no API request and uses no external network and no PDF library (the button's one read-only
+// GET /api/queue is in Board.tsx): a minimal PDF 1.7 writer with the embedded TrueType font (Type0 / CIDFontType2,
+// Identity-H) and a ToUnicode map, so Cyrillic renders everywhere and the text can be selected and extracted.
 // Fonts: Noto Sans subset (Latin + Ukrainian Cyrillic), SIL Open Font License 1.1 — see assets/fonts/OFL.txt.
 import type { Ticket } from './api'
 import boldFontUrl from './assets/fonts/NotoSans-Bold-subset.ttf?url'
@@ -291,17 +292,18 @@ function embedFont(pdf: PdfWriter, font: Font): number {
     `/DescendantFonts [${cid} 0 R] /ToUnicode ${toUnicode} 0 R >>`)
 }
 
-async function loadFont(name: string, url: string): Promise<Font> {
-  const response = await fetch(url)
+async function loadFont(name: string, url: string, signal?: AbortSignal): Promise<Font> {
+  const response = await fetch(url, { signal })
   if (!response.ok) throw new Error(`font ${response.status}`)
   return parseFont(name, await response.arrayBuffer())
 }
 
 // Font names carry a six-letter subset tag (ISO 32000-1, 9.6.4): the embedded fonts are subsets.
-export async function buildTicketPdf({ ticket, demoSessionId }: TicketPdfInput): Promise<Uint8Array> {
+// `signal` cancels the font downloads (timeout, or the card left the screen); the promise then rejects.
+export async function buildTicketPdf({ ticket, demoSessionId }: TicketPdfInput, signal?: AbortSignal): Promise<Uint8Array> {
   const [regular, bold] = await Promise.all([
-    loadFont('QBTKTR+NotoSans-Regular', regularFontUrl),
-    loadFont('QBTKTB+NotoSans-Bold', boldFontUrl),
+    loadFont('QBTKTR+NotoSans-Regular', regularFontUrl, signal),
+    loadFont('QBTKTB+NotoSans-Bold', boldFontUrl, signal),
   ])
   const W = 297.64 // A6, points
   const H = 419.53

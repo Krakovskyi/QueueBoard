@@ -29,6 +29,36 @@ export interface PersonalTicket {
   ticket: Ticket
   /** demoSessionId of the snapshot returned together with the ticket (null if not sent). */
   demoSessionId: string | null
+  /** Different for every ticket confirmed on this page, even when number and session repeat. */
+  confirmation: number
+}
+
+/**
+ * current: the personal ticket belongs to the demo session shown now;
+ * reset: the shared demo was reset since the ticket was issued (session id changed);
+ * missing: the ticket is not in the current server journal.
+ */
+export type PersonalStatus = 'current' | 'reset' | 'missing'
+
+export function personalStatus(personal: PersonalTicket | null, snapshot: QueueSnapshot | null): PersonalStatus {
+  if (personal === null || snapshot === null) return 'current'
+  const currentSession = snapshot.demoSessionId ?? null
+  if (
+    personal.demoSessionId !== null &&
+    currentSession !== null &&
+    personal.demoSessionId !== currentSession
+  ) {
+    return 'reset'
+  }
+  const t = personal.ticket
+  const inJournal = snapshot.tickets.some(
+    (x) =>
+      x.number === t.number &&
+      x.windowId === t.windowId &&
+      x.serviceType === t.serviceType &&
+      x.estimatedStartAt === t.estimatedStartAt,
+  )
+  return inJournal ? 'current' : 'missing'
 }
 
 export interface BoardNotice {
@@ -65,6 +95,13 @@ export interface QueueBoard {
   reset: () => void
   /** One read-only GET that updates the board; resolves with the shown snapshot, or null if it failed. */
   revalidate: () => Promise<QueueSnapshot | null>
+  /**
+   * For a long action that ends in a side effect (saving the ticket PDF). Call it when the action starts; the returned
+   * check reads the latest local state synchronously and is true only while `p` is still the personal ticket, it is
+   * current in the last applied snapshot, the last GET did not fail, and no issue or reset has started since — whatever
+   * that request's result. A reset by someone else after the last GET cannot be seen here.
+   */
+  guardTicket: (p: PersonalTicket) => () => boolean
 }
 
 export function useQueueBoard(): QueueBoard {
@@ -83,6 +120,12 @@ export function useQueueBoard(): QueueBoard {
   const mutationInFlight = useRef(false)
   const loadsInFlight = useRef(0)
   const snapshotRef = useRef<QueueSnapshot | null>(null)
+  const personalRef = useRef<PersonalTicket | null>(null)
+  const confirmations = useRef(0)
+  // Incremented when an issue or reset request starts: a long action started earlier must not finish on old data.
+  const mutationsStarted = useRef(0)
+  // The last GET failed (the shown snapshot may be outdated); cleared when a snapshot is applied.
+  const staleRef = useRef(false)
   // A response is applied only if no request started later has been applied.
   const requestSeq = useRef(0)
   const appliedSeq = useRef(0)
@@ -91,6 +134,7 @@ export function useQueueBoard(): QueueBoard {
     if (seq < appliedSeq.current) return false
     appliedSeq.current = seq
     snapshotRef.current = next
+    staleRef.current = false
     setSnapshot(next)
     setLoadError(null)
     return true
@@ -128,7 +172,10 @@ export function useQueueBoard(): QueueBoard {
       }
 
       // A failure of an older request is irrelevant once newer data is shown.
-      if (seq > appliedSeq.current) setLoadError(result.reason)
+      if (seq > appliedSeq.current) {
+        staleRef.current = true
+        setLoadError(result.reason)
+      }
       if (mode === 'manual') setNotice(null)
       return false
     },
@@ -147,10 +194,21 @@ export function useQueueBoard(): QueueBoard {
     return ok ? snapshotRef.current : null
   }, [runRefresh])
 
+  const guardTicket = useCallback((p: PersonalTicket): (() => boolean) => {
+    const started = mutationsStarted.current
+    return () =>
+      personalRef.current === p &&
+      mutationsStarted.current === started &&
+      !mutationInFlight.current &&
+      !staleRef.current &&
+      personalStatus(p, snapshotRef.current) === 'current'
+  }, [])
+
   const issue = useCallback(
     (service: ServiceType) => {
       if (mutationInFlight.current || snapshotRef.current === null) return
       mutationInFlight.current = true
+      mutationsStarted.current += 1
       const seq = ++requestSeq.current
       setBusy('issue')
       setIssueState({ kind: 'pending' })
@@ -169,7 +227,12 @@ export function useQueueBoard(): QueueBoard {
         switch (result.kind) {
           case 'success':
             applySnapshot(seq, result.queue)
-            setPersonal({ ticket: result.ticket, demoSessionId: result.queue.demoSessionId ?? null })
+            personalRef.current = {
+              ticket: result.ticket,
+              demoSessionId: result.queue.demoSessionId ?? null,
+              confirmation: ++confirmations.current,
+            }
+            setPersonal(personalRef.current)
             setOutcomeUncertain(false)
             setIssueState({ kind: 'success' })
             return
@@ -197,6 +260,7 @@ export function useQueueBoard(): QueueBoard {
   const reset = useCallback(() => {
     if (mutationInFlight.current || snapshotRef.current === null) return
     mutationInFlight.current = true
+    mutationsStarted.current += 1
     const seq = ++requestSeq.current
     setBusy('reset')
     setNotice({ tone: 'info', text: 'Скидаємо демо…' })
@@ -214,6 +278,7 @@ export function useQueueBoard(): QueueBoard {
       if (result.kind === 'success') {
         applySnapshot(seq, result.queue)
         // The demo was reset: no personal ticket and no pending uncertainty remain.
+        personalRef.current = null
         setPersonal(null)
         setOutcomeUncertain(false)
         setIssueState({ kind: 'idle' })
@@ -264,5 +329,6 @@ export function useQueueBoard(): QueueBoard {
     issue,
     reset,
     revalidate,
+    guardTicket,
   }
 }
