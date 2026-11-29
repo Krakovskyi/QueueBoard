@@ -337,7 +337,7 @@ mark { background: color-mix(in srgb, var(--primary-2) 35%, transparent); color:
         <div class="stat"><b>5</b><span>вікон на табло</span></div>
         <div class="stat"><b>2</b><span>стратегії у вкладці C</span></div>
         <div class="stat"><b>169</b><span>xUnit-тестів</span></div>
-        <div class="stat"><b>142</b><span>браузерних тестів</span></div>
+        <div class="stat"><b>153</b><span>браузерних тестів</span></div>
       </div>
     </section>
 
@@ -346,7 +346,7 @@ mark { background: color-mix(in srgb, var(--primary-2) 35%, transparent); color:
 <ul>
 <li><b>Що це.</b> Електронна черга для відділення банку. Клієнт обирає послугу — звичайну або валютну — і отримує талон: номер, вікно і скільки чекати. Сервер дає лише вікно, яке обслуговує цю послугу, і враховує вже видані талони.</li>
 <li><b>Що працює.</b> Табло з 5 вікон зі смужками навантаження, видача талона з поясненням «чому це вікно», талон у PDF, журнал з експортом у CSV, «Скинути демо» і вкладка C — порівняння двох стратегій розподілу.</li>
-<li><b>Тести.</b> xUnit — 169, Playwright (браузер) — 142: 103 для застосунку і 39 для сторінки очікування. Усі проходять.</li>
+<li><b>Тести.</b> xUnit — 169, Playwright (браузер) — 153: 114 для застосунку і 39 для сторінки очікування. Усі проходять.</li>
 <li><b>Код.</b> <a href="https://github.com/Krakovskyi/QueueBoard">GitHub · Вихідний код</a> — README з запуском, тестами й обмеженнями. Цей гайд у застосунку відкриває кнопка «i» біля годинника; PDF-версія — у <code>docs/</code>.</li>
 <li><b>Онлайн-демо.</b> <a href="https://polite-island-0c619c103.6.azurestaticapps.net">https://polite-island-0c619c103.6.azurestaticapps.net</a> (сторінка очікування, будить застосунок) або напряму <a href="https://queueboard-demo.azurewebsites.net">https://queueboard-demo.azurewebsites.net</a>. Тариф безкоштовний: після простою перше відкриття буває повільним; демо спільне для всіх.</li>
 <li><b>Не робили.</b> Напрями D (вікно недоступне) і E (ненадійний прогноз). F і G — короткі відповіді в README, без коду.</li>
@@ -388,15 +388,15 @@ dotnet run --project QueueBoard.Api      # http://localhost:5080</pre>
 <h2 id="screens-title">2. Екрани застосунку</h2>
 <figure class="fig shot"><img src="img/start-bc20236e85.webp" width="1440" height="920" alt="Табло після скидання" loading="lazy" decoding="async"></figure>
 <p class="caption"><b>Старт.</b> Табло після скидання: 5 вікон із сервера, залишки 2/4/5/6/7 хв, талонів немає. За замовчуванням обрано валютну операцію, тому вікна 01 і 04 позначено як придатні.</p>
-<figure class="fig shot"><img src="img/b001-edfbf456d8.webp" width="1440" height="866" alt="Перший валютний талон B-001" loading="lazy" decoding="async"></figure>
+<figure class="fig shot"><img src="img/b001-b8796d41e2.webp" width="1440" height="866" alt="Перший валютний талон B-001" loading="lazy" decoding="async"></figure>
 <p class="caption"><b>Перший валютний талон.</b> «Видати талон» → B-001, вікно 01, чекати 2 хв, початок 09:02. Навантаження 01 стало 7 хв, у черзі 1. Картка одразу пояснює вибір («Чому вікно № 01?»): правило, розрахунок початку і що тепер вікно 01 зайняте на 7 хв для наступного клієнта; кнопка «Завантажити талон (PDF)». У журналі — синтетична мітка <code>B-001 · CLienofBank1 (демо)</code>.</p>
 
 <div class="two">
-<div><figure class="fig shot"><img src="img/ticket-17e7a3ab3c.webp" width="538" height="758" alt="Талон B-001 у PDF" loading="lazy" decoding="async"></figure></div>
+<div><figure class="fig shot"><img src="img/ticket-ff3e07c969.webp" width="538" height="758" alt="Талон B-001 у PDF" loading="lazy" decoding="async"></figure></div>
 <div><p class="caption"><b>Талон у PDF.</b> Справжній PDF (A6), який збирає браузер з підтвердженої відповіді сервера: номер, послуга, вікно, очікування, початок, статус і застереження, що це прогноз. Повторне завантаження не видає новий талон. Текст можна виділити й знайти пошуком.</p>
 <p class="caption"><b>Журнал у CSV.</b> Кнопка «Експорт журналу (CSV)» зберігає підтверджений журнал: UTF-8, роздільник «;» (Excel в українській локалі), колонки талон, мітка, послуга, вікно, очікування, початок, статус. Запитів до сервера немає.</p></div>
 </div>
-<figure class="fig shot"><img src="img/b002-2f12d85626.webp" width="1440" height="1110" alt="Другий валютний талон B-002" loading="lazy" decoding="async"></figure>
+<figure class="fig shot"><img src="img/b002-d41c375555.webp" width="1440" height="1110" alt="Другий валютний талон B-002" loading="lazy" decoding="async"></figure>
 <p class="caption"><b>Другий валютний талон.</b> Ще раз «Видати талон» → B-002 іде у вікно 04 (6 хв менше, ніж 7 у 01), початок 09:06. Навантаження 01/04 = 7/11 хв. Перший талон не змінився: нова видача врахувала попередню. Смужка під хвилинами — навантаження відносно найзавантаженішого вікна; бірюзова — вікно придатне для обраної послуги.</p>
 <figure class="fig shot"><img src="img/comp-b4122278f0.webp" width="1440" height="1000" alt="Вкладка порівняння стратегій C" loading="lazy" decoding="async"></figure>
 <p class="caption"><b>Порівняння стратегій (C).</b> Сервер рахує 12 клієнтів у порядку R R R R F R R F R R F F для стратегій A і B. B зменшує загальне середнє (7:20 → 7:10), але валютні клієнти чекають довше: середнє 6:30 → 9:30, максимум 11:00 → 13:00. Для іншого порядку висновок інший — це приклад, а не правило.</p>
@@ -414,7 +414,7 @@ dotnet run --project QueueBoard.Api      # http://localhost:5080</pre>
 <tr><td><code>QueueBoard.Api/Domain/</code></td><td><code>QueueService</code>, <code>Allocator</code>, <code>AllocationState</code>, <code>AllocationPolicy</code>, <code>WindowConfiguration</code>, <code>StrategyComparison</code>, <code>SimulationClock</code>, записи моделі</td></tr>
 <tr><td><code>QueueBoard.Api/Http/</code></td><td><code>TicketRequestParser</code> (читання тіла з лімітом і валідація), DTO відповідей і коди помилок</td></tr>
 <tr><td><code>QueueBoard.Web/src/</code></td><td><code>main.tsx</code> → <code>App.tsx</code> (хеш-маршрути); <code>components/Board.tsx</code>, <code>Comparison.tsx</code>, <code>Header.tsx</code>, <code>ActionButton.tsx</code>; стан — <code>useQueueBoard.ts</code>; HTTP — <code>api.ts</code>; форматування — <code>format.ts</code>, <code>labels.ts</code></td></tr>
-<tr><td><code>QueueBoard.Web/src/ticketPdf.ts</code>, <code>download.ts</code></td><td>Талон у PDF (власний мінімальний PDF-запис із вбудованим шрифтом Noto Sans, ліцензія OFL; завантажується лише після кліку) і експорт журналу в CSV. Обидва працюють з уже підтвердженими даними, без запитів до API</td></tr>
+<tr><td><code>QueueBoard.Web/src/ticketPdf.ts</code>, <code>download.ts</code></td><td>Талон у PDF (власний мінімальний PDF-запис, входить в основний бандл; два файли шрифту Noto Sans, ліцензія OFL, браузер завантажує лише коли робить PDF) і експорт журналу в CSV. Обидва будують файл з уже підтверджених даних. PDF перед збереженням робить один <code>GET /api/queue</code> (лише читання), CSV — жодного запиту</td></tr>
 <tr><td><code>QueueBoard.Web/public/guide/</code></td><td>Цей гайд у HTML. Vite копіює його в <code>wwwroot/guide</code>, застосунок віддає за адресою <code>/guide/</code></td></tr>
 <tr><td><code>QueueBoard.Api/QueueBoard.Api.csproj</code></td><td>Лише у Visual Studio: перед збиранням API виконує <code>npm ci</code> (якщо треба) і <code>npm run build</code> для React, щоб F5 зі свіжого клону одразу відкривав робочий UI. CLI, тести, публікація і E2E цього не роблять</td></tr>
 <tr><td><code>QueueBoard.Tests/</code>, <code>QueueBoard.E2E/</code></td><td>xUnit: <code>Domain/*</code> — правила напряму, <code>Http/*</code> — справжні запити через <code>WebApplicationFactory&lt;Program&gt;</code>. Playwright: Chromium проти Release-збірки в режимі Production</td></tr>
@@ -533,12 +533,14 @@ public static AllocationPolicy StrategyA { get; } = new(&quot;A&quot;, static (w
 <h2 id="frontend-title">5. Frontend: стан і екран</h2>
 <p><b>Структура.</b> <code>App.tsx</code> перемикає вкладки за хешем (<code>#/</code> і <code>#/comparison</code>), тому F5 і «назад/вперед» працюють без серверних маршрутів. <code>Board.tsx</code> малює вікна, форму, картку талона і журнал; усі числа — зі знімка сервера. Стан і запити — у хуку <code>useQueueBoard.ts</code>, HTTP — у <code>api.ts</code>. <code>Comparison.tsx</code> при кожному відкритті робить свіжий <code>GET /api/comparison</code> і лише форматує числа. Вікно й очікування інтерфейс не рахує. Кнопка «i» у <code>Header.tsx</code> відкриває цей гайд (<code>/guide/</code>) у новій вкладці.</p>
 <p><b>Підказки на табло.</b> Смужка у картці вікна — <code>nextAvailableWaitMinutes</code> відносно найбільшого значення серед вікон (числа хвилин лишаються видимими; це не «відсоток завантаження»). Блок «Чому вікно…?» у картці талона відкритий одразу і пояснює правило лише через підтверджені дані: придатні вікна з конфігурації, призначене вікно і очікування з відповіді, а також поточне навантаження цього вікна — стільки чекатиме наступний клієнт. Чужі навантаження до видачі він не вигадує.</p>
-<p><b>PDF і CSV.</b> <code>TicketPdfButton</code> завантажує модуль <code>ticketPdf.ts</code> лише після кліку і будує PDF з <code>personal.ticket</code> — того самого об'єкта з відповіді 201. Кнопка є тільки в картці підтвердженого талона поточної сесії; після скидання або для невідомого результату її немає. <code>journalCsv</code> у <code>download.ts</code> бере журнал з останнього підтвердженого знімка, екранує значення і нейтралізує формули (<code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>).</p>
+<p><b>PDF.</b> Кнопка є тільки в картці підтвердженого талона поточної сесії. Клік спершу робить один <code>GET /api/queue</code>: якщо демо скинули або талона вже немає в журналі, картка про це пише, і файл не створюється. Далі <code>buildTicketPdf</code> завантажує два файли шрифту і будує PDF з <code>personal.ticket</code> — того самого об'єкта з відповіді 201. Поки шрифти вантажаться, може статися що завгодно, тому перед збереженням кнопка перевіряє (<code>guardTicket</code> у <code>useQueueBoard.ts</code>): картка на екрані, талон той самий і поточний, останнє оновлення вдалося, після кліку не почалися видача чи скидання. Інакше файл не зберігається. На шрифти — ті самі 30 с, що й на API. Чуже скидання після цього GET браузер не бачить — це межа спільного демо.</p>
+<p><b>CSV.</b> <code>journalCsv</code> у <code>download.ts</code> бере журнал з останнього підтвердженого знімка, без запитів, екранує значення і нейтралізує формули (<code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>).</p>
 <p><b>Захист від подвійної видачі.</b> Поки запит триває, прапорець <code>mutationInFlight</code> відкидає повторний клік або Enter ще до перемальовування. Кнопки лишаються у фокусі: <code>ActionButton</code> використовує <code>aria-disabled</code>, а не <code>disabled</code>.</p>
-<div class="code"><div class="cap">QueueBoard.Web/src/useQueueBoard.ts, рядки 150–156</div><pre>const issue = useCallback(
+<div class="code"><div class="cap">QueueBoard.Web/src/useQueueBoard.ts, рядки 207–214</div><pre>const issue = useCallback(
   (service: ServiceType) =&gt; {
     if (mutationInFlight.current || snapshotRef.current === null) return
     mutationInFlight.current = true
+    mutationsStarted.current += 1
     const seq = ++requestSeq.current
     setBusy(&#x27;issue&#x27;)
     setIssueState({ kind: &#x27;pending&#x27; })</pre></div>
@@ -562,7 +564,7 @@ if (outcome.status &gt;= 400 &amp;&amp; outcome.status &lt; 500) {
       : (error.message ?? fallbackRejectMessage(outcome.status))
   return { kind: &#x27;rejected&#x27;, status: outcome.status, code: error.code, message }</pre></div>
 <p><b>Невідомий результат</b> — без повторного POST, лише одне читання черги:</p>
-<div class="code"><div class="cap">QueueBoard.Web/src/useQueueBoard.ts, рядки 180–189</div><pre>case &#x27;unknown&#x27;: {
+<div class="code"><div class="cap">QueueBoard.Web/src/useQueueBoard.ts, рядки 243–252</div><pre>case &#x27;unknown&#x27;: {
   // Never retry the POST. One read-only GET shows the shared state,
   // which does not prove which request changed it.
   setOutcomeUncertain(true)
@@ -578,6 +580,7 @@ if (outcome.status &gt;= 400 &amp;&amp; outcome.status &lt; 500) {
 <tr><td>201 / 400 / 409 / 413</td><td>201: картка з <code>response.ticket</code>, вікна і журнал з <code>response.queue</code>, оголошення в <code>aria-live</code>. Відмова: текст сервера (для ліміту — «Демо заповнене. Скиньте демо.»), локального талона немає.</td></tr>
 <tr><td>Невідомо</td><td>«Результат видачі невідомий», оновлений журнал без слів «ваш талон», кнопка «Видати новий талон».</td></tr>
 <tr><td>Демо скинув хтось інший</td><td>Після «Оновити» <code>demoSessionId</code> інший — картка пише «Демо скинуто», навіть якщо новий B-001 збігається з вашим.</td></tr>
+<tr><td>Талон змінився, поки готувався PDF</td><td>Файл не зберігається. Якщо картка лишилася на екрані (наприклад, скидання не вдалося), під кнопкою — «PDF не збережено…», можна натиснути ще раз.</td></tr>
 </table></div>
 </section>
 <section class="doc reveal" id="data" data-group="Технічна реалізація"><p class="crumbs">Документація <span>›</span> Технічна реалізація</p>
@@ -622,7 +625,7 @@ Content-Type: application/json
 }</pre></div>
 <div><h3 id="flow-3">Відповідь: queue (скорочено)</h3><pre>{
   &quot;now&quot;: &quot;09:00&quot;,
-  &quot;demoSessionId&quot;: &quot;2f7e66acf5bb141b&quot;,
+  &quot;demoSessionId&quot;: &quot;092ecf2a8db4361c&quot;,
   &quot;windows&quot;: [
     {
       &quot;id&quot;: &quot;01&quot;,
@@ -640,7 +643,7 @@ Content-Type: application/json
   &quot;tickets&quot;: [ …B-001 — той самий
                об&#x27;єкт, що й ticket… ]
 }</pre>
-<p class="note">Знято з Release-збірки коду <code>0f913af</code> одразу після скидання. <code>demoSessionId</code> випадковий і при кожному скиданні інший.</p></div>
+<p class="note">Знято з Release-збірки коду <code>c629166</code> одразу після скидання. <code>demoSessionId</code> випадковий і при кожному скиданні інший.</p></div>
 </div>
 <p><b>Арифметика.</b> Валюту обслуговують 01 (навантаження 2 хв) і 04 (6 хв); менше — у 01. Очікування = 2 хв, отже початок = 09:00 + 2 = 09:02. Після видачі навантаження 01 = 2 + 5 = 7 хв. Наступний валютний талон порівняє 7 (01) і 6 (04) і піде в 04 з очікуванням 6 хв (09:06); тоді 04 = 11 хв. Годинник симуляції не пов'язаний з реальним часом: 09:02 — це «через 2 хвилини моделі від 09:00», а не час на сервері.</p>
 <p class="note">Де в коді: <code>QueueBoard.Web/src/components/Board.tsx</code> (форма і картка), <code>useQueueBoard.ts</code> → <code>issue</code>, <code>api.ts</code> → <code>issueTicket</code>, <code>QueueBoard.Api/Program.cs</code> → <code>MapPost("/api/tickets")</code>, <code>Http/TicketRequestParser.cs</code> → <code>ReadBodyAsync</code>, <code>TryParse</code>, <code>Domain/QueueService.cs</code> → <code>Issue</code>, <code>Domain/Allocator.cs</code> → <code>SelectWindow</code>, <code>AllocationState.TryAllocate</code>, <code>Domain/SimulationClock.cs</code> → <code>FormatAfter</code>.</p>
@@ -661,7 +664,7 @@ Content-Type: application/json
 <ul>
 <li><b>Перевірено:</b> тарифи і налаштування прочитано з Azure; у групі ресурсів рівно три ресурси (план F1, застосунок, Static Web App Free). HTTPS-адреси відкриваються без входу в Azure, HTTP перенаправляє на HTTPS. Браузерний тест пройшов шлях «сторінка очікування → один <code>GET /healthz</code> → застосунок»: два валютні талони (B-001 → 01, 2 хв, 09:02; B-002 → 04, 6 хв, 09:06) і вкладка C з тими самими числами, що локально.</li>
 <li><b>Пробудження за візитом:</b> перевірено двічі 28.11 (23:13 і 23:46 UTC) у чистому браузері: один <code>GET /healthz</code>, «Демо готове.» (у другому візиті — через 4,2 с), далі кнопка веде в застосунок. За 30 с на сторінці — жодного зайвого запиту.</li>
-<li><b>Сон у простої — спостерігався один раз, час не гарантований:</b> 28.11 після ≈27 хв без вхідних запитів (метрика Requests: 0 з 23:20 до 23:44 UTC) процес <i>не</i> перезапустився — той самий <code>generation</code>. 29.11 після ≈46 хв без запитів (01:02–01:47 UTC) процес перезапустився без нашого втручання: <code>generation</code> новий, журнал порожній, перша відповідь <code>/healthz</code> — ≈24 с (холодний старт). Рестартів і розгортань у журналі активності за цей час немає. Точний момент вивантаження безкоштовні метрики не показують.</li>
+<li><b>Сон у простої — спостерігали один раз, причину не підтверджено:</b> 28.11 після ≈27 хв без вхідних запитів (метрика Requests: 0 з 23:20 до 23:44 UTC) процес лишився той самий (<code>generation</code> не змінився). 29.11 — 46 хвилин поспіль без запитів (01:02–01:47 UTC), після цього новий <code>generation</code>, тобто новий процес, і перша відповідь <code>/healthz</code> ≈24 с. Рестартів і розгортань у журналі активності за цей час немає. Це схоже на вивантаження в простої і холодний старт, але точну причину і момент безкоштовні метрики не показують. Далі сон не відстежуємо; гарантій немає.</li>
 </ul>
 <p class="note">Яку ревізію і коли розгорнуто — у README, розділ «Онлайн-демо». Ресурси залишено для перевірки; видалити їх (усю групу <code>rg-queueboard-demo</code>) може лише власник.</p>
 </section>
@@ -686,8 +689,8 @@ npm run test:standby --prefix QueueBoard.E2E   # сторінка очікува
 <li>Перше збирання саме виконає <code>npm ci</code> і <code>npm run build</code> для React (близько хвилини; потрібен Node.js у PATH), далі — лише коли змінився фронтенд. Сервер стартує на <code>http://localhost:5080</code> і відкриває браузер.</li>
 </ol>
 <p class="note">Якщо Node.js не знайдено, збирання зупиниться з поясненням українською. Порт 5080 має бути вільним (перед E2E зупиніть запуск із Visual Studio).</p>
-<h3 id="run-3">Що перевірено (код <code>0f913af</code>)</h3>
-<ul><li><b>xUnit:</b> 169 тестів, 0 помилок, 0 пропущено (<code>dotnet test</code>): правила домену і справжні HTTP-запити через <code>WebApplicationFactory</code>.</li><li><b>Playwright:</b> 142 тест, 0 помилок, без повторів (<code>retries: 0</code>): 103 — Chromium проти Release-збірки в режимі Production (<code>npm test</code>), 39 — сторінка очікування з підміненою мережею (<code>npm run test:standby</code>). Покрито: видача, 2 і 4 валютні талони, журнал і F5, скидання, порівняння C, два браузери зі спільним станом, подвійний клік, невідомий результат після 30 с, 400/409/ліміт 200, клавіатура, ширини 390–1440 px, PDF-талон (справжній файл, текст, повторне завантаження без нового талона), CSV, гайд і кнопка «i», сторінка очікування (прихована/видима вкладка, скасування, тайм-аут).</li><li><b>Release-пакет:</b> ZIP із <code>dotnet publish -c Release</code> запущено з чистої теки в Production; скриншоти в гайді — з такої збірки.</li><li><b>Visual Studio:</b> свіжа копія без <code>node_modules</code> і <code>wwwroot</code> збирається через <code>devenv /Build</code> (VS 2026, 18.7): React збирається автоматично.</li><li><b>Незалежне рев'ю:</b> окремі агенти QA, критика і «перевіряючого», який бачить продукт уперше; знайдені дефекти виправлено і закрито регресійними тестами.</li></ul>
+<h3 id="run-3">Що перевірено (код <code>c629166</code>)</h3>
+<ul><li><b>xUnit:</b> 169 тестів, 0 помилок, 0 пропущено (<code>dotnet test</code>): правила домену і справжні HTTP-запити через <code>WebApplicationFactory</code>.</li><li><b>Playwright:</b> 153 тест, 0 помилок, без повторів (<code>retries: 0</code>): 114 — Chromium проти Release-збірки в режимі Production (<code>npm test</code>), 39 — сторінка очікування з підміненою мережею (<code>npm run test:standby</code>). Покрито: видача, 2 і 4 валютні талони, журнал і F5, скидання, порівняння C, два браузери зі спільним станом, подвійний клік, невідомий результат після 30 с, 400/409/ліміт 200, клавіатура, ширини 390–1440 px, PDF-талон (справжній файл, текст, повторне завантаження без нового талона; старий талон не зберігається, якщо поки готувався файл, демо скинули, видали новий талон або картка зникла), CSV, гайд і кнопка «i», сторінка очікування (прихована/видима вкладка, скасування, тайм-аут).</li><li><b>Release-пакет:</b> ZIP із <code>dotnet publish -c Release</code> запущено з чистої теки в Production; скриншоти в гайді — з такої збірки.</li><li><b>Visual Studio:</b> свіжа копія без <code>node_modules</code> і <code>wwwroot</code> (VS 2026, 18.7): F5 (<code>Debug.Start</code>) сам збирає React і відкриває браузер, Shift+F5 зупиняє, повторний F5 — без повторного збирання React. Команди подавала автоматизація VS; фізичне натискання клавіші не перевірено.</li><li><b>Незалежне рев'ю:</b> окремі агенти QA, критика і «перевіряючого», який бачить продукт уперше; знайдені дефекти виправлено і закрито регресійними тестами.</li></ul>
 <h3 id="run-4">Компроміси</h3>
 <ul>
 <li>Стратегія B на табло проста, але, як видно у вкладці C, може погіршити очікування валютних клієнтів. Вибір між A і B — бізнес-рішення за метриками пілоту.</li>
@@ -719,7 +722,7 @@ npm run test:standby --prefix QueueBoard.E2E   # сторінка очікува
 </section>
 
     <footer class="footer">
-      <span>QueueBoard · код <code>0f913af</code> · оновлено 29.11.2026</span>
+      <span>QueueBoard · код <code>c629166</code> · оновлено 29.11.2026</span>
       <a href="https://github.com/Krakovskyi/QueueBoard/blob/main/docs/QueueBoard-Guide.pdf" target="_blank" rel="noopener">PDF-версія</a>
       <a href="https://github.com/Krakovskyi/QueueBoard" target="_blank" rel="noopener">Код на GitHub</a>
       <a href="/">Табло</a>
