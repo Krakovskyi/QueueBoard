@@ -112,10 +112,10 @@ const textWidth = (font: Font, text: string, size: number): number =>
 // ------------------------------------------------------------------ page content
 
 type Rgb = [number, number, number]
-const TEAL: Rgb = [8, 120, 105]
+const BRAND: Rgb = [26, 16, 96] // #1a1060, the board background
 const INK: Rgb = [22, 44, 54]
 const MUTED: Rgb = [83, 104, 114]
-const SOFT: Rgb = [228, 243, 240]
+const SOFT: Rgb = [233, 230, 250]
 const LINE: Rgb = [200, 214, 218]
 const WHITE: Rgb = [255, 255, 255]
 const num = (n: number): string => (Math.round(n * 100) / 100).toString()
@@ -160,7 +160,7 @@ class Canvas {
 function drawTicket(c: Canvas, ticket: Ticket, demoSessionId: string | null, W: number, H: number) {
   const left = 22
   const right = W - 22
-  c.rect(0, H - 70, W, 70, TEAL)
+  c.rect(0, H - 70, W, 70, BRAND)
   c.text('QueueBoard', left, H - 36, 17, 'F2', WHITE)
   c.text('Електронна черга · навчальне демо', left, H - 53, 8.5, 'F1', WHITE)
   c.text('ТАЛОН', right - c.width('ТАЛОН', 9, 'F2'), H - 36, 9, 'F2', WHITE)
@@ -176,7 +176,7 @@ function drawTicket(c: Canvas, ticket: Ticket, demoSessionId: string | null, W: 
   y -= 26
   const service = serviceLabel(ticket.serviceType)
   c.rect(left, y - 6, c.width(service, 9.5, 'F2') + 16, 20, SOFT)
-  c.text(service, left + 8, y, 9.5, 'F2', TEAL)
+  c.text(service, left + 8, y, 9.5, 'F2', BRAND)
 
   const facts: Array<[string, string]> = [
     ['Вікно', formatWindow(ticket.windowId)],
