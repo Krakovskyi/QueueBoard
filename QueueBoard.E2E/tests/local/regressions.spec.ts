@@ -293,13 +293,14 @@ for (const vp of [
   { width: 960, cards: true },
   { width: 961, cards: false },
 ]) {
-  test(`QA-6 boundary ${vp.width}px: ${vp.cards ? 'form first, tables as labelled cards' : 'desktop table layout'}; every cell readable, no sideways scroll`, async ({ page, api }) => {
+  test(`QA-6 boundary ${vp.width}px: issue form first, ${vp.cards ? 'tables as labelled cards' : 'desktop table layout'}; every cell readable, no sideways scroll`, async ({ page, api }) => {
     await api.issue('Currency')
     await page.setViewportSize({ width: vp.width, height: 1024 })
     await openBoard(page)
+    // Tile redesign: the action comes first at every width (left column on wide screens, on top below 1200 px).
     const formTop = await page.getByRole('region', { name: 'Видача талона' }).evaluate((el) => el.getBoundingClientRect().top)
     const windowsTop = await page.getByRole('region', { name: 'Вікна обслуговування' }).evaluate((el) => el.getBoundingClientRect().top)
-    expect(formTop < windowsTop, 'issue form placed before the window cards').toBe(vp.cards)
+    expect(formTop <= windowsTop + 1, 'issue form is never below the window cards').toBe(true)
     await expect(issueButton(page)).toBeInViewport({ ratio: 1 })
     expect(await rowsAreCards(journalTable(page))).toBe(vp.cards)
     expect(await cellsOutsideViewport(page, journalTable(page))).toEqual([])
