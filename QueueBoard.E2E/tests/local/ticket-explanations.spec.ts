@@ -10,7 +10,9 @@ import {
   isComparisonGet,
   issueViaUi,
   openBoard,
+  refreshButton,
   windowCard,
+  windowsRegion,
   type IssueResponse,
   type QueueSnapshot,
 } from '../support/queue'
@@ -286,5 +288,34 @@ test.describe('UX-04 comparison link in the issue panel', () => {
     expect((await response).status()).toBe(200)
     await expect(page).toHaveURL(/#\/comparison$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Порівняння стратегій')
+  })
+})
+
+test.describe('Board marks the window of your ticket and the last ticket of the journal', () => {
+  test('issue → "Ваше вікно" on the assigned window and "number → window" on the last-ticket tile; a foreign reset clears both', async ({ page, api }) => {
+    await openBoard(page)
+    const board = windowsRegion(page)
+    await expect(board.getByText('Талонів ще не видано', { exact: true })).toBeVisible()
+    await expect(board.getByText('Ваше вікно', { exact: true })).toHaveCount(0)
+
+    const first = ((await issueViaUi(page, 'Currency')).body as IssueResponse).ticket
+    expect(first).toMatchObject({ number: 'B-001', windowId: '01' })
+    await expect(windowCard(page, '01').getByText('Ваше вікно', { exact: true })).toBeVisible()
+    await expect(board.getByText('Ваше вікно', { exact: true })).toHaveCount(1)
+    await expect(board.getByText(`Вікно № 01 · очікування 2 хв · початок ${first.estimatedStartAt}`, { exact: true })).toBeVisible()
+
+    // The next currency ticket goes to 04 (6 < 7): the mark and the last-ticket tile follow the server's answer.
+    const second = ((await issueViaUi(page, 'Currency')).body as IssueResponse).ticket
+    expect(second).toMatchObject({ number: 'B-002', windowId: '04' })
+    await expect(windowCard(page, '04').getByText('Ваше вікно', { exact: true })).toBeVisible()
+    await expect(windowCard(page, '01').getByText('Ваше вікно', { exact: true })).toHaveCount(0)
+    await expect(board.getByText(`Вікно № 04 · очікування ${second.estimatedWaitMinutes} хв · початок ${second.estimatedStartAt}`, { exact: true })).toBeVisible()
+
+    // Someone else resets the shared demo: after a refresh the ticket is no longer current, so nothing is marked.
+    await api.reset()
+    await refreshButton(page).click()
+    await expect(page.getByRole('region', { name: 'Демо скинуто' })).toBeVisible()
+    await expect(board.getByText('Ваше вікно', { exact: true })).toHaveCount(0)
+    await expect(board.getByText('Талонів ще не видано', { exact: true })).toBeVisible()
   })
 })

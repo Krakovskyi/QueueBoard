@@ -7,7 +7,6 @@ import {
   capabilityLabel,
   journalTicketLabel,
   serviceLabel,
-  serviceLetter,
   serviceShortLabel,
   ticketStatusLabel,
 } from '../labels'
@@ -48,6 +47,9 @@ export function Board({ board }: BoardProps) {
     if (active === null || active === document.body) refreshButtonRef.current?.focus()
   }, [loading])
 
+  // The ticket of this browser, while it is still in the current journal: its window is marked on the board.
+  const assignedWindowId = status === 'current' && board.personal ? board.personal.ticket.windowId : null
+
   return (
     <div className="board">
       <div className="board-top">
@@ -55,7 +57,6 @@ export function Board({ board }: BoardProps) {
           <div className="page-head-text">
             <p className="eyebrow">Відділення / демо</p>
             <h1>Стан черги</h1>
-            <p className="lead">Оберіть послугу, щоб отримати талон і прогноз початку обслуговування.</p>
           </div>
           <div className="page-actions">
             <ActionButton
@@ -100,6 +101,35 @@ export function Board({ board }: BoardProps) {
         </div>
       </div>
 
+      <div className="hall">
+        {/* Left: the issue terminal and the printed ticket under it. Right: the board and the journal. */}
+        <div className="hall-issue">
+          <IssueForm
+            selected={board.selectedService}
+            onSelect={board.selectService}
+            onIssue={board.issue}
+            inactive={mutationsInactive}
+            issueState={board.issueState}
+            outcomeUncertain={board.outcomeUncertain}
+            waitingForSnapshot={!hasSnapshot}
+            personal={board.personal}
+            personalStatus={status}
+            windows={snapshot?.windows ?? null}
+          />
+          <TicketCard
+            issueState={board.issueState}
+            personal={board.personal}
+            status={status}
+            windows={snapshot?.windows ?? null}
+            now={snapshot?.now ?? null}
+            stale={stale}
+            busy={busy !== null}
+            revalidate={board.revalidate}
+            guard={board.guardTicket}
+          />
+        </div>
+
+        <div className="hall-board">
       <section className="windows-section" aria-labelledby="windows-title">
         <div className="section-head">
           <h2 id="windows-title">Вікна обслуговування</h2>
@@ -110,16 +140,35 @@ export function Board({ board }: BoardProps) {
           </p>
         </div>
         {snapshot ? (
-          <ul className="window-grid">
-            {snapshot.windows.map((w) => (
-              <WindowCard
-                key={w.id}
-                window={w}
-                eligible={w.serviceTypes.includes(board.selectedService)}
-                maxLoad={Math.max(1, ...snapshot.windows.map((x) => x.nextAvailableWaitMinutes))}
-              />
-            ))}
-          </ul>
+          <>
+            <LastTicket snapshot={snapshot} />
+            <ul className="window-grid">
+              {snapshot.windows.map((w) => (
+                <WindowCard
+                  key={w.id}
+                  window={w}
+                  eligible={w.serviceTypes.includes(board.selectedService)}
+                  assigned={w.id === assignedWindowId}
+                  maxLoad={Math.max(1, ...snapshot.windows.map((x) => x.nextAvailableWaitMinutes))}
+                />
+              ))}
+            </ul>
+            {/* Plain text, not a list: the region's list items are the five windows only. */}
+            <p className="window-legend">
+              <span className="legend-item">
+                <span className="legend-swatch legend-eligible" aria-hidden="true" />
+                придатне для обраної послуги
+              </span>
+              <span className="legend-item">
+                <span className="legend-swatch legend-other" aria-hidden="true" />
+                не обслуговує обрану послугу
+              </span>
+              <span className="legend-item">
+                <span className="legend-swatch legend-assigned" aria-hidden="true" />
+                вікно вашого талона
+              </span>
+            </p>
+          </>
         ) : (
           <div role="status" aria-live="polite">
             {loadError === null ? (
@@ -147,32 +196,36 @@ export function Board({ board }: BoardProps) {
         )}
       </section>
 
-      <div className="issue-grid">
-        <IssueForm
-          selected={board.selectedService}
-          onSelect={board.selectService}
-          onIssue={board.issue}
-          inactive={mutationsInactive}
-          issueState={board.issueState}
-          outcomeUncertain={board.outcomeUncertain}
-          waitingForSnapshot={!hasSnapshot}
-          personal={board.personal}
-          personalStatus={status}
-        />
-        <TicketCard
-          issueState={board.issueState}
-          personal={board.personal}
-          status={status}
-          windows={snapshot?.windows ?? null}
-          now={snapshot?.now ?? null}
-          stale={stale}
-          busy={busy !== null}
-          revalidate={board.revalidate}
-          guard={board.guardTicket}
-        />
-      </div>
-
       <Journal snapshot={snapshot} stale={stale} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** The latest ticket of the shared journal, as a queue display shows it: number → window. */
+function LastTicket({ snapshot }: { snapshot: QueueSnapshot }) {
+  const last = snapshot.tickets.length > 0 ? snapshot.tickets[snapshot.tickets.length - 1] : null
+  return (
+    <div className="last-ticket">
+      <p className="last-ticket-label">Останній талон</p>
+      {last ? (
+        <>
+          <p className="last-ticket-call">
+            <span className="last-ticket-number">{last.number}</span>
+            <span className="last-ticket-arrow" aria-hidden="true">
+              →
+            </span>
+            <span className="sr-only">, вікно</span> <span className="last-ticket-window">{last.windowId}</span>
+          </p>
+          <p className="last-ticket-meta">
+            Вікно {formatWindow(last.windowId)} · очікування {formatMinutes(last.estimatedWaitMinutes)} · початок{' '}
+            {last.estimatedStartAt}
+          </p>
+        </>
+      ) : (
+        <p className="last-ticket-empty">Талонів ще не видано</p>
+      )}
     </div>
   )
 }
@@ -189,29 +242,28 @@ function NoticeBox({ notice }: { notice: BoardNotice }) {
 interface WindowCardProps {
   window: QueueWindow
   eligible: boolean
+  /** The window of this browser's current ticket. */
+  assigned: boolean
   /** Largest nextAvailableWaitMinutes among the windows (scale of the relative meter). */
   maxLoad: number
 }
 
-function WindowCard({ window: w, eligible, maxLoad }: WindowCardProps) {
+function WindowCard({ window: w, eligible, assigned, maxLoad }: WindowCardProps) {
   const titleId = `window-${w.id}-title`
-  const supportsCurrency = w.serviceTypes.includes('Currency')
   const load = w.nextAvailableWaitMinutes
   const share = Math.max(4, Math.round((load / maxLoad) * 100))
   return (
-    <li className={`window-card${eligible ? ' is-eligible' : ''}`} aria-labelledby={titleId}>
+    <li
+      className={`window-card${eligible ? ' is-eligible' : ''}${assigned ? ' is-assigned' : ''}`}
+      aria-labelledby={titleId}
+    >
       <div className="window-head">
         <h3 id={titleId} className="window-title">
           {formatWindow(w.id)}
         </h3>
-        <span className={`chip${supportsCurrency ? ' chip-accent' : ''}`}>
-          {capabilityLabel(w.serviceTypes)}
-        </span>
+        {assigned && <span className="window-assigned">Ваше вікно</span>}
       </div>
-      <p className="window-current">
-        Поточна операція:{' '}
-        <span className="nowrap">ще {formatMinutes(w.currentOperationRemainingMinutes)}</span>
-      </p>
+      <p className="chip">{capabilityLabel(w.serviceTypes)}</p>
       <p className="window-wait">
         <span className="window-wait-value">{formatMinutes(w.nextAvailableWaitMinutes)}</span>{' '}
         <span className="window-wait-label">Очікування нового клієнта</span>
@@ -228,6 +280,10 @@ function WindowCard({ window: w, eligible, maxLoad }: WindowCardProps) {
         <span style={{ width: `${share}%` }} />
       </div>
       <p className="window-count">У черзі: {w.waitingTicketCount}</p>
+      <p className="window-current">
+        Поточна операція:{' '}
+        <span className="nowrap">ще {formatMinutes(w.currentOperationRemainingMinutes)}</span>
+      </p>
       <p className={`window-eligibility${eligible ? ' is-eligible' : ''}`}>
         {eligible ? (
           <>
@@ -246,6 +302,36 @@ const SERVICE_OPTIONS: ReadonlyArray<{ value: ServiceType; hint: string }> = [
   { value: 'Currency', hint: 'Близько 5 хв' },
 ]
 
+/** Where a service can go, from the server's window list: "будь-яке вікно" or "вікна 01, 04". */
+function windowsHint(service: ServiceType, windows: QueueWindow[] | null): string {
+  if (windows === null) return ''
+  const ids = windows.filter((w) => w.serviceTypes.includes(service)).map((w) => w.id)
+  if (ids.length === 0) return ''
+  if (ids.length === windows.length) return ' · будь-яке вікно'
+  return ids.length === 1 ? ` · вікно ${ids[0]}` : ` · вікна ${ids.join(', ')}`
+}
+
+/** Line icons for the two service tiles (decorative: the tile text names the service). */
+function ServiceIcon({ service }: { service: ServiceType }) {
+  return (
+    <svg className="service-icon" aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      {service === 'Currency' ? (
+        <>
+          <path d="M4 8h13l-3-3" />
+          <path d="M20 16H7l3 3" />
+        </>
+      ) : (
+        <>
+          <rect x="4" y="3" width="16" height="18" rx="1" />
+          <path d="M8 8h8" />
+          <path d="M8 12h8" />
+          <path d="M8 16h5" />
+        </>
+      )}
+    </svg>
+  )
+}
+
 interface IssueFormProps {
   selected: ServiceType
   onSelect: (service: ServiceType) => void
@@ -256,10 +342,11 @@ interface IssueFormProps {
   waitingForSnapshot: boolean
   personal: PersonalTicket | null
   personalStatus: PersonalStatus
+  windows: QueueWindow[] | null
 }
 
 function IssueForm(props: IssueFormProps) {
-  const { selected, onSelect, onIssue, inactive, issueState, outcomeUncertain } = props
+  const { selected, onSelect, onIssue, inactive, issueState, outcomeUncertain, windows } = props
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -275,7 +362,7 @@ function IssueForm(props: IssueFormProps) {
         <fieldset className="service-options">
           <legend className="sr-only">Послуга</legend>
           {SERVICE_OPTIONS.map((option) => (
-            <label key={option.value} className="service-option">
+            <label key={option.value} className={`service-option service-option-${option.value.toLowerCase()}`}>
               <input
                 type="radio"
                 name="serviceType"
@@ -283,22 +370,21 @@ function IssueForm(props: IssueFormProps) {
                 checked={selected === option.value}
                 onChange={() => onSelect(option.value)}
               />
-              <span className="service-letter" aria-hidden="true">
-                {serviceLetter(option.value)}
-              </span>
+              <ServiceIcon service={option.value} />
               <span className="service-text">
                 <span className="service-name">{serviceLabel(option.value)}</span>{' '}
-                <span className="service-hint">{option.hint}</span>
+                <span className="service-hint">
+                  {option.hint}
+                  {windowsHint(option.value, windows)}
+                </span>
               </span>
             </label>
           ))}
         </fieldset>
-        <ActionButton type="submit" className="btn btn-primary btn-block" inactive={inactive}>
+        <ActionButton type="submit" className="btn btn-primary btn-block btn-issue" inactive={inactive}>
           {outcomeUncertain ? 'Видати новий талон' : 'Видати талон'}
         </ActionButton>
-        <p className="form-note">
-          Вікно призначається автоматично · стратегія: найраніше придатне вікно.
-        </p>
+        <p className="form-note">Правило: найраніше придатне вікно, за рівності — менший номер.</p>
         {/* Persistent polite live region announcing the issue result. */}
         <div className="form-status-region" role="status" aria-live="polite">
           <IssueStatus
@@ -312,12 +398,13 @@ function IssueForm(props: IssueFormProps) {
       </form>
       <a className="compare-cta" href="#/comparison">
         <span className="compare-cta-text">
-          <strong>Порівняння стратегій A і B</strong> на тих самих 12 клієнтах із завдання: хто скільки чекає і
-          чому менше середнє не завжди краще. Розрахунок на сервері, табло не змінюється.
+          <strong>Порівняння стратегій A і B</strong> на тих самих 12 клієнтах із завдання. Розрахунок на сервері,
+          табло не змінюється.
         </span>
-        <span className="compare-cta-go" aria-hidden="true">
-          →
-        </span>
+        <svg className="compare-cta-go" aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 12h15" />
+          <path d="M13 6l6 6-6 6" />
+        </svg>
       </a>
     </section>
   )
