@@ -24,6 +24,9 @@ interface BoardProps {
   board: QueueBoard
 }
 
+/** Confirmation of the ticket last brought into view (survives the board unmounting on a tab switch). */
+let lastRevealedTicket: unknown = null
+
 export function Board({ board }: BoardProps) {
   const { snapshot, loading, loadError, busy, notice } = board
   const hasSnapshot = snapshot !== null
@@ -49,6 +52,21 @@ export function Board({ board }: BoardProps) {
 
   // The ticket of this browser, while it is still in the current journal: its window is marked on the board.
   const assignedWindowId = status === 'current' && board.personal ? board.personal.ticket.windowId : null
+
+  // A newly confirmed ticket is "printed" under the issue tiles; when that spot is outside the viewport (laptop
+  // heights, phones) bring the whole ticket into view once. Focus stays on the issue button.
+  const ticketSlotRef = useRef<HTMLDivElement>(null)
+  const confirmation = board.issueState.kind === 'success' ? (board.personal?.confirmation ?? null) : null
+  useEffect(() => {
+    const slot = ticketSlotRef.current
+    // Once per ticket: returning from the comparison tab remounts the board and must not scroll again.
+    if (confirmation === null || slot === null || confirmation === lastRevealedTicket) return
+    lastRevealedTicket = confirmation
+    const box = slot.getBoundingClientRect()
+    if (box.top >= 0 && box.bottom <= window.innerHeight) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    slot.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+  }, [confirmation])
 
   return (
     <div className="board">
@@ -116,17 +134,19 @@ export function Board({ board }: BoardProps) {
             personalStatus={status}
             windows={snapshot?.windows ?? null}
           />
-          <TicketCard
-            issueState={board.issueState}
-            personal={board.personal}
-            status={status}
-            windows={snapshot?.windows ?? null}
-            now={snapshot?.now ?? null}
-            stale={stale}
-            busy={busy !== null}
-            revalidate={board.revalidate}
-            guard={board.guardTicket}
-          />
+          <div ref={ticketSlotRef} className="ticket-slot">
+            <TicketCard
+              issueState={board.issueState}
+              personal={board.personal}
+              status={status}
+              windows={snapshot?.windows ?? null}
+              now={snapshot?.now ?? null}
+              stale={stale}
+              busy={busy !== null}
+              revalidate={board.revalidate}
+              guard={board.guardTicket}
+            />
+          </div>
         </div>
 
         <div className="hall-board">
@@ -207,7 +227,7 @@ export function Board({ board }: BoardProps) {
 function LastTicket({ snapshot }: { snapshot: QueueSnapshot }) {
   const last = snapshot.tickets.length > 0 ? snapshot.tickets[snapshot.tickets.length - 1] : null
   return (
-    <div className="last-ticket">
+    <div className={`last-ticket${last ? '' : ' is-empty'}`}>
       <p className="last-ticket-label">Останній талон</p>
       {last ? (
         <>
@@ -224,7 +244,10 @@ function LastTicket({ snapshot }: { snapshot: QueueSnapshot }) {
           </p>
         </>
       ) : (
-        <p className="last-ticket-empty">Талонів ще не видано</p>
+        <>
+          <p className="last-ticket-empty">Талонів ще не видано</p>
+          <p className="last-ticket-meta">Тут з’явиться номер талона і вікно, до якого він іде.</p>
+        </>
       )}
     </div>
   )
@@ -259,9 +282,9 @@ function WindowCard({ window: w, eligible, assigned, maxLoad }: WindowCardProps)
     >
       <div className="window-head">
         <h3 id={titleId} className="window-title">
+          <span className="sr-only">Вікно </span>
           {formatWindow(w.id)}
         </h3>
-        {assigned && <span className="window-assigned">Ваше вікно</span>}
       </div>
       <p className="chip">{capabilityLabel(w.serviceTypes)}</p>
       <p className="window-wait">
@@ -293,6 +316,7 @@ function WindowCard({ window: w, eligible, assigned, maxLoad }: WindowCardProps)
           'Не обслуговує обрану послугу'
         )}
       </p>
+      {assigned && <p className="window-assigned">Ваше вікно</p>}
     </li>
   )
 }
