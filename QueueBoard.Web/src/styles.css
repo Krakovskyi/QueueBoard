@@ -953,13 +953,15 @@ h2 {
   gap: 8px;
 }
 
+/* Every tile keeps room at the bottom for the "Ваше вікно" strip, so the numbers line up across the row. */
 .window-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
   min-height: 236px;
-  padding: 12px 12px 12px;
+  padding: 12px 12px 36px;
   background: var(--tile-other);
   color: var(--tile-other-text);
 }
@@ -988,8 +990,11 @@ h2 {
 
 /* A label strip along the bottom edge of the marked tile (no shift of the tile head). */
 .window-assigned {
-  margin: 6px -12px -12px;
-  padding: 4px 12px;
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 4px;
+  padding: 3px 8px;
   background: #ffffff;
   color: var(--tile-eligible);
   font-size: 12px;
